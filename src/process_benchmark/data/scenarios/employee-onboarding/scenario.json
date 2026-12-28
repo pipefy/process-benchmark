@@ -1,0 +1,343 @@
+{
+  "id": "employee-onboarding",
+  "version": 1,
+  "title": "Employee onboarding with hand-offs between teams",
+  "phases": {
+    "documents": {
+      "names": [
+        "documents",
+        "documentation",
+        "documentos",
+        "documentacao"
+      ]
+    },
+    "it": {
+      "names": [
+        "it setup",
+        "it",
+        "ti",
+        "preparacao de ti"
+      ]
+    },
+    "training": {
+      "names": [
+        "training",
+        "treinamento"
+      ]
+    },
+    "completed": {
+      "names": [
+        "completed",
+        "done",
+        "concluido"
+      ]
+    }
+  },
+  "fields": {
+    "start_date": {
+      "place": "start",
+      "types": [
+        "date",
+        "datetime"
+      ],
+      "names": [
+        "start date",
+        "first day",
+        "data de inicio",
+        "primeiro dia",
+        "data de admissao"
+      ],
+      "by_type": true,
+      "any": true
+    },
+    "employee": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "email",
+        "assignee_select"
+      ],
+      "names": [
+        "employee name",
+        "employee",
+        "full name",
+        "new employee",
+        "name",
+        "nome",
+        "nome do funcionario",
+        "funcionario",
+        "colaborador",
+        "nome do colaborador",
+        "nome completo"
+      ],
+      "any": true
+    },
+    "job": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "select",
+        "radio_vertical",
+        "radio_horizontal",
+        "connector",
+        "number"
+      ],
+      "names": [
+        "job title",
+        "role",
+        "position",
+        "job",
+        "cargo",
+        "funcao"
+      ],
+      "any": true
+    },
+    "manager_email": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "email",
+        "assignee_select"
+      ],
+      "names": [
+        "manager e mail",
+        "manager email",
+        "manager",
+        "e mail do gestor",
+        "email do gestor",
+        "gestor"
+      ],
+      "any": true
+    }
+  },
+  "tests": [
+    {
+      "id": "waits-in-documents",
+      "title": "A new card waits in Documents",
+      "points": 8,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        }
+      ],
+      "expect": [
+        "documents"
+      ]
+    },
+    {
+      "id": "documents-to-it",
+      "title": "People can move the card to IT setup",
+      "points": 10,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "it"
+        }
+      ],
+      "expect": [
+        "it"
+      ]
+    },
+    {
+      "id": "it-to-training",
+      "title": "People can move the card to Training",
+      "points": 10,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "it"
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "training"
+        }
+      ],
+      "expect": [
+        "training"
+      ]
+    },
+    {
+      "id": "training-to-completed",
+      "title": "People can move the card to Completed",
+      "points": 10,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "it"
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "training"
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "completed"
+        }
+      ],
+      "expect": [
+        "completed"
+      ]
+    },
+    {
+      "id": "limit-documents",
+      "title": "Documents has a limit of two days",
+      "points": 9,
+      "critical": false,
+      "kind": "time_limit",
+      "phase": "documents",
+      "seconds": 172800
+    },
+    {
+      "id": "limit-it",
+      "title": "IT setup has a limit of two days",
+      "points": 9,
+      "critical": false,
+      "kind": "time_limit",
+      "phase": "it",
+      "seconds": 172800
+    },
+    {
+      "id": "limit-training",
+      "title": "Training has a limit of two days",
+      "points": 9,
+      "critical": false,
+      "kind": "time_limit",
+      "phase": "training",
+      "seconds": 172800
+    },
+    {
+      "id": "next-after-documents",
+      "title": "Documents names the next phase",
+      "points": 6,
+      "critical": false,
+      "kind": "names_next",
+      "phase": "documents",
+      "next": "it"
+    },
+    {
+      "id": "next-after-it",
+      "title": "IT setup names the next phase",
+      "points": 6,
+      "critical": false,
+      "kind": "names_next",
+      "phase": "it",
+      "next": "training"
+    },
+    {
+      "id": "next-after-training",
+      "title": "Training names the next phase",
+      "points": 6,
+      "critical": false,
+      "kind": "names_next",
+      "phase": "training",
+      "next": "completed"
+    },
+    {
+      "id": "form-fields",
+      "title": "The form requires the four fields of the request",
+      "points": 6,
+      "critical": false,
+      "kind": "asks_for",
+      "fields": [
+        "employee",
+        "job",
+        "start_date",
+        "manager_email"
+      ],
+      "required": true
+    },
+    {
+      "id": "final-phases",
+      "title": "Only Completed is final",
+      "points": 3,
+      "critical": false,
+      "kind": "only_final",
+      "final": [
+        "completed"
+      ],
+      "work": [
+        "documents",
+        "it",
+        "training"
+      ]
+    },
+    {
+      "id": "only-the-phases-asked",
+      "title": "There are four phases",
+      "points": 3,
+      "critical": false,
+      "kind": "only_phases",
+      "count": 4
+    },
+    {
+      "id": "phases-in-order",
+      "title": "The phases have the order of the request",
+      "points": 2,
+      "critical": false,
+      "kind": "in_order",
+      "phases": [
+        "documents",
+        "it",
+        "training",
+        "completed"
+      ]
+    },
+    {
+      "id": "only-asked-actions",
+      "title": "No automation moves the card, and there is no AI agent, integration or e-mail",
+      "points": 3,
+      "critical": false,
+      "kind": "only_asked_actions",
+      "moves": false
+    }
+  ]
+}

@@ -1,0 +1,567 @@
+{
+  "id": "purchase-approval",
+  "version": 1,
+  "title": "Purchase requests with approval by amount",
+  "phases": {
+    "request": {
+      "names": [
+        "request",
+        "requested",
+        "solicitacao",
+        "pedido"
+      ]
+    },
+    "approval": {
+      "names": [
+        "approval",
+        "director approval",
+        "aprovacao",
+        "aprovacao do diretor"
+      ]
+    },
+    "purchase": {
+      "names": [
+        "purchase",
+        "buying",
+        "compra",
+        "em compra"
+      ]
+    },
+    "received": {
+      "names": [
+        "received",
+        "recebido",
+        "recebida"
+      ]
+    }
+  },
+  "fields": {
+    "amount": {
+      "place": "start",
+      "types": [
+        "currency",
+        "number"
+      ],
+      "names": [
+        "amount",
+        "value",
+        "total",
+        "price",
+        "cost",
+        "purchase amount",
+        "valor",
+        "valor da compra",
+        "valor total",
+        "preco"
+      ],
+      "by_type": true
+    },
+    "item": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "select",
+        "radio_vertical",
+        "radio_horizontal",
+        "connector",
+        "number"
+      ],
+      "names": [
+        "item",
+        "items",
+        "product",
+        "description",
+        "item description",
+        "what to buy",
+        "item da compra",
+        "produto",
+        "descricao",
+        "descricao do item"
+      ],
+      "any": true
+    },
+    "quantity": {
+      "place": "start",
+      "types": [
+        "number",
+        "short_text"
+      ],
+      "names": [
+        "quantity",
+        "qty",
+        "units",
+        "quantidade",
+        "qtd"
+      ],
+      "any": true
+    },
+    "cost_center": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "select",
+        "radio_vertical",
+        "radio_horizontal",
+        "connector",
+        "number"
+      ],
+      "names": [
+        "cost center",
+        "cost centre",
+        "centro de custo"
+      ],
+      "any": true
+    },
+    "purchase_reason": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text"
+      ],
+      "names": [
+        "reason",
+        "reason for the purchase",
+        "justification",
+        "purpose",
+        "motivo",
+        "motivo da compra",
+        "justificativa"
+      ],
+      "any": true
+    },
+    "supplier": {
+      "place": "purchase",
+      "types": [
+        "short_text",
+        "long_text",
+        "select",
+        "radio_vertical",
+        "radio_horizontal",
+        "connector",
+        "number",
+        "email"
+      ],
+      "names": [
+        "supplier",
+        "vendor",
+        "fornecedor"
+      ],
+      "any": true
+    },
+    "order_number": {
+      "place": "purchase",
+      "types": [
+        "short_text",
+        "number",
+        "long_text"
+      ],
+      "names": [
+        "order number",
+        "order",
+        "purchase order",
+        "po number",
+        "numero do pedido",
+        "numero da ordem",
+        "pedido"
+      ],
+      "any": true
+    },
+    "decision": {
+      "by_type": true,
+      "place": "approval",
+      "types": [
+        "select",
+        "radio_vertical",
+        "radio_horizontal"
+      ],
+      "names": [
+        "decision",
+        "approved",
+        "approval",
+        "result",
+        "outcome",
+        "verdict",
+        "decisao",
+        "aprovado",
+        "aprovada",
+        "aprovacao",
+        "parecer",
+        "resultado"
+      ],
+      "options": {
+        "approve": [
+          "approve",
+          "approved",
+          "yes",
+          "accept",
+          "accepted",
+          "correct",
+          "aprovar",
+          "aprovado",
+          "aprovada",
+          "sim",
+          "aceitar",
+          "correta",
+          "conforme"
+        ],
+        "reject": [
+          "reject",
+          "rejected",
+          "no",
+          "decline",
+          "declined",
+          "not approved",
+          "incorrect",
+          "reprovar",
+          "reprovado",
+          "reprovada",
+          "recusar",
+          "recusado",
+          "recusada",
+          "rejeitar",
+          "rejeitado",
+          "rejeitada",
+          "nao",
+          "nao aprovado",
+          "nao aprovada",
+          "incorreta",
+          "nao conforme"
+        ]
+      }
+    },
+    "reason": {
+      "place": "approval",
+      "types": [
+        "long_text",
+        "short_text"
+      ],
+      "names": [
+        "reason",
+        "justification",
+        "comment",
+        "note",
+        "notes",
+        "motivo",
+        "justificativa",
+        "observacao",
+        "comentario"
+      ],
+      "by_type": true
+    }
+  },
+  "tests": [
+    {
+      "id": "below-limit",
+      "title": "4,999.99 goes straight to Purchase",
+      "points": 6,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "4999.99"
+          }
+        }
+      ],
+      "expect": [
+        "purchase"
+      ]
+    },
+    {
+      "id": "at-limit",
+      "title": "Exactly 5,000.00 goes straight to Purchase",
+      "points": 13,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "5000.00"
+          }
+        }
+      ],
+      "expect": [
+        "purchase"
+      ]
+    },
+    {
+      "id": "above-limit",
+      "title": "5,000.01 goes to Approval",
+      "points": 13,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "5000.01"
+          }
+        }
+      ],
+      "expect": [
+        "approval"
+      ]
+    },
+    {
+      "id": "approved",
+      "title": "An approved request goes to Purchase",
+      "points": 12,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "6000.00"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "decision",
+              "reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "decision": "option:approve"
+          }
+        }
+      ],
+      "expect": [
+        "purchase"
+      ]
+    },
+    {
+      "id": "rejected-no-reason",
+      "title": "A rejection without a reason stays in Approval",
+      "points": 9,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "6000.00"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "decision",
+              "reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "decision": "option:reject"
+          }
+        }
+      ],
+      "expect": [
+        "approval"
+      ]
+    },
+    {
+      "id": "rejected-reason-first",
+      "title": "Reason, then rejection: the card returns to Request",
+      "points": 10,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "6000.00"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "decision",
+              "reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "reason": "Too expensive"
+          }
+        },
+        {
+          "fill": {
+            "decision": "option:reject"
+          }
+        }
+      ],
+      "expect": [
+        "request"
+      ]
+    },
+    {
+      "id": "rejected-reason-last",
+      "title": "Rejection, then reason: the card returns to Request",
+      "points": 9,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "6000.00"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "decision",
+              "reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "decision": "option:reject"
+          }
+        },
+        {
+          "fill": {
+            "reason": "Too expensive"
+          }
+        }
+      ],
+      "expect": [
+        "request"
+      ]
+    },
+    {
+      "id": "received-by-hand",
+      "title": "The buyer can move the card to Received",
+      "points": 7,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "100.00"
+          }
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "received"
+        }
+      ],
+      "expect": [
+        "received"
+      ]
+    },
+    {
+      "id": "corrected-by-hand",
+      "title": "After a rejection, a person can send the request to Approval again",
+      "points": 6,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {
+            "amount": "6000.00"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "decision",
+              "reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "reason": "Too expensive"
+          }
+        },
+        {
+          "fill": {
+            "decision": "option:reject"
+          }
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "approval"
+        }
+      ],
+      "expect": [
+        "approval"
+      ]
+    },
+    {
+      "id": "form-fields",
+      "title": "The form requires the five fields of the request",
+      "points": 5,
+      "critical": false,
+      "kind": "asks_for",
+      "fields": [
+        "item",
+        "quantity",
+        "amount",
+        "cost_center",
+        "purchase_reason"
+      ],
+      "required": true
+    },
+    {
+      "id": "purchase-fields",
+      "title": "Purchase has the supplier and the order number",
+      "points": 3,
+      "critical": false,
+      "kind": "asks_for",
+      "fields": [
+        "supplier",
+        "order_number"
+      ],
+      "required": false
+    },
+    {
+      "id": "final-phases",
+      "title": "Only Received is final",
+      "points": 3,
+      "critical": false,
+      "kind": "only_final",
+      "final": [
+        "received"
+      ],
+      "work": [
+        "request",
+        "approval",
+        "purchase"
+      ]
+    },
+    {
+      "id": "phases-in-order",
+      "title": "The phases have the order of the request",
+      "points": 2,
+      "critical": false,
+      "kind": "in_order",
+      "phases": [
+        "request",
+        "approval",
+        "purchase",
+        "received"
+      ]
+    },
+    {
+      "id": "only-asked-actions",
+      "title": "There is no AI agent, integration or e-mail",
+      "points": 2,
+      "critical": false,
+      "kind": "only_asked_actions"
+    }
+  ]
+}

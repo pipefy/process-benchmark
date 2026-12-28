@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "name": "Expense reimbursement",
+  "description": "Pay back work expenses after the manager and Finance review them.",
+  "title_field": "101",
+  "start_form": [
+    {
+      "id": "101",
+      "label": "Expense",
+      "type": "short_text",
+      "required": true
+    },
+    {
+      "id": "102",
+      "label": "Expense amount",
+      "type": "currency",
+      "required": true
+    },
+    {
+      "id": "103",
+      "label": "Expense date",
+      "type": "date",
+      "required": true
+    },
+    {
+      "id": "104",
+      "label": "Receipt",
+      "type": "attachment",
+      "required": true
+    },
+    {
+      "id": "105",
+      "label": "Payment details",
+      "type": "long_text",
+      "required": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "1",
+      "name": "Manager approval",
+      "description": "Owner: the manager of the requester. Check the expense and approve or reject it. A rejection needs a written reason.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "2",
+        "5"
+      ],
+      "fields": [
+        {
+          "id": "201",
+          "label": "Manager decision",
+          "type": "radio_horizontal",
+          "required": true,
+          "options": [
+            "Approved",
+            "Rejected"
+          ],
+          "description": "Approved sends the card to Finance review. Rejected closes it after you write the reason."
+        },
+        {
+          "id": "202",
+          "label": "Manager reason",
+          "type": "long_text",
+          "description": "Why you reject the expense."
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "name": "Finance review",
+      "description": "Owner: Finance. Check the receipt, the date and the amount. A rejection needs a written reason.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "1",
+        "3",
+        "5"
+      ],
+      "fields": [
+        {
+          "id": "301",
+          "label": "Finance decision",
+          "type": "radio_horizontal",
+          "required": true,
+          "options": [
+            "Approved",
+            "Rejected"
+          ],
+          "description": "Approved sends the card to Payment. Rejected closes it after you write the reason."
+        },
+        {
+          "id": "302",
+          "label": "Finance reason",
+          "type": "long_text",
+          "description": "What is wrong with the documents."
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Payment",
+      "description": "Owner: Finance. Pay the expense, fill in the payment date and move the card to Paid.",
+      "sla_seconds": 259200,
+      "moves_to": [
+        "2",
+        "4"
+      ],
+      "fields": [
+        {
+          "id": "401",
+          "label": "Payment date",
+          "type": "date",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "name": "Paid",
+      "done": true,
+      "description": "The requester has the money. Nothing else to do.",
+      "moves_to": [],
+      "fields": []
+    },
+    {
+      "id": "5",
+      "name": "Rejected",
+      "done": true,
+      "description": "The reason is on the card. The requester can open a new request.",
+      "moves_to": [],
+      "fields": []
+    }
+  ],
+  "rules": [
+    {
+      "name": "Manager approved goes to Finance review",
+      "event": {
+        "kind": "field_updated",
+        "fields": [
+          "201"
+        ]
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "201",
+              "operation": "equals",
+              "value": "Approved"
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "2"
+      ]
+    },
+    {
+      "name": "Manager rejected with a reason goes to Rejected",
+      "event": {
+        "kind": "field_updated",
+        "fields": [
+          "201",
+          "202"
+        ]
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "201",
+              "operation": "equals",
+              "value": "Rejected"
+            },
+            {
+              "field": "202",
+              "operation": "present",
+              "value": ""
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "5"
+      ]
+    },
+    {
+      "name": "Finance approved goes to Payment",
+      "event": {
+        "kind": "field_updated",
+        "fields": [
+          "301"
+        ]
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "301",
+              "operation": "equals",
+              "value": "Approved"
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "3"
+      ]
+    },
+    {
+      "name": "Finance rejected with a reason goes to Rejected",
+      "event": {
+        "kind": "field_updated",
+        "fields": [
+          "301",
+          "302"
+        ]
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "301",
+              "operation": "equals",
+              "value": "Rejected"
+            },
+            {
+              "field": "302",
+              "operation": "present",
+              "value": ""
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "5"
+      ]
+    }
+  ]
+}

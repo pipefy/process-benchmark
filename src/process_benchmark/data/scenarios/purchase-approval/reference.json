@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "name": "Purchase requests",
+  "description": "Approve and buy what the teams ask for. Purchases above 5,000.00 need the director.",
+  "title_field": "101",
+  "start_form": [
+    {
+      "id": "101",
+      "label": "Item",
+      "type": "short_text",
+      "required": true
+    },
+    {
+      "id": "102",
+      "label": "Quantity",
+      "type": "number",
+      "required": true
+    },
+    {
+      "id": "103",
+      "label": "Purchase amount",
+      "type": "currency",
+      "required": true,
+      "description": "Total price. Above 5,000.00 the director approves it."
+    },
+    {
+      "id": "104",
+      "label": "Cost center",
+      "type": "short_text",
+      "required": true
+    },
+    {
+      "id": "105",
+      "label": "Reason for the purchase",
+      "type": "long_text",
+      "required": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "1",
+      "name": "Request",
+      "description": "Owner: requester. After a rejection, read the reason, fix the request and move the card to Approval.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "2",
+        "3"
+      ],
+      "fields": []
+    },
+    {
+      "id": "2",
+      "name": "Approval",
+      "description": "Owner: director. Approve or reject the purchase. A rejection needs a written reason.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "1",
+        "3"
+      ],
+      "fields": [
+        {
+          "id": "201",
+          "label": "Director decision",
+          "type": "radio_horizontal",
+          "required": true,
+          "options": [
+            "Approved",
+            "Rejected"
+          ],
+          "description": "Approved sends the card to Purchase. Rejected returns it to Request after you write the reason."
+        },
+        {
+          "id": "202",
+          "label": "Rejection reason",
+          "type": "long_text",
+          "description": "What the requester must fix."
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Purchase",
+      "description": "Owner: buyer. Order the item and fill in the supplier. When it arrives, move the card to Received.",
+      "sla_seconds": 432000,
+      "moves_to": [
+        "2",
+        "4"
+      ],
+      "fields": [
+        {
+          "id": "301",
+          "label": "Supplier",
+          "type": "short_text",
+          "required": true
+        },
+        {
+          "id": "302",
+          "label": "Order number",
+          "type": "short_text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "name": "Received",
+      "done": true,
+      "description": "The item arrived. Nothing else to do.",
+      "moves_to": [
+        "3"
+      ],
+      "fields": []
+    }
+  ],
+  "rules": [
+    {
+      "name": "New request above 5,000.00 goes to Approval",
+      "event": {
+        "kind": "card_created"
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "103",
+              "operation": "number_greater_than",
+              "value": "5000"
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "2"
+      ]
+    },
+    {
+      "name": "New request up to 5,000.00 goes to Purchase",
+      "event": {
+        "kind": "card_created"
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "103",
+              "operation": "number_less_than",
+              "value": "5000.01"
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "3"
+      ]
+    },
+    {
+      "name": "Approved goes to Purchase",
+      "event": {
+        "kind": "field_updated",
+        "fields": [
+          "201"
+        ]
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "201",
+              "operation": "equals",
+              "value": "Approved"
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "3"
+      ]
+    },
+    {
+      "name": "Rejected with a reason returns to Request",
+      "event": {
+        "kind": "field_updated",
+        "fields": [
+          "201",
+          "202"
+        ]
+      },
+      "action": "move_single_card",
+      "condition": {
+        "any_of": [
+          [
+            {
+              "field": "201",
+              "operation": "equals",
+              "value": "Rejected"
+            },
+            {
+              "field": "202",
+              "operation": "present",
+              "value": ""
+            }
+          ]
+        ]
+      },
+      "moves_to": [
+        "1"
+      ]
+    }
+  ]
+}

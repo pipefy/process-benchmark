@@ -1,0 +1,146 @@
+{
+  "name": "v1",
+  "status": "draft",
+  "critical_cap": 49,
+  "benchmark": {
+    "acceptance_percent": 70,
+    "critical_cap": 59
+  },
+  "dimensions": [
+    {
+      "id": "flow",
+      "points": 25,
+      "checks": [
+        {
+          "id": "flow.final_phase",
+          "points": 6,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "flow.reachable",
+          "points": 6,
+          "defects_for_full_loss": 3
+        },
+        {
+          "id": "flow.finishes",
+          "points": 9,
+          "defects_for_full_loss": 2
+        },
+        {
+          "id": "flow.final_stays_final",
+          "points": 4,
+          "defects_for_full_loss": 1
+        }
+      ]
+    },
+    {
+      "id": "automations",
+      "points": 20,
+      "checks": [
+        {
+          "id": "rules.references_exist",
+          "points": 6,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "rules.conditions_can_match",
+          "points": 4,
+          "defects_for_full_loss": 2
+        },
+        {
+          "id": "rules.no_conflicts",
+          "points": 4,
+          "defects_for_full_loss": 2
+        },
+        {
+          "id": "rules.survives_fill_order",
+          "points": 4,
+          "defects_for_full_loss": 2
+        },
+        {
+          "id": "rules.no_loops",
+          "points": 2,
+          "defects_for_full_loss": 1
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "points": 20,
+      "checks": [
+        {
+          "id": "data.intake_form",
+          "points": 8,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "data.choice_options",
+          "points": 4,
+          "defects_for_full_loss": 2
+        },
+        {
+          "id": "data.field_rules_work",
+          "points": 2,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "data.card_title",
+          "points": 3,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "data.distinct_labels",
+          "points": 3,
+          "defects_for_full_loss": 2
+        }
+      ]
+    },
+    {
+      "id": "ownership",
+      "points": 25,
+      "checks": [
+        {
+          "id": "ownership.time_limits",
+          "points": 8,
+          "defects_for_full_loss": 3
+        },
+        {
+          "id": "ownership.instructions",
+          "points": 9,
+          "defects_for_full_loss": 3
+        },
+        {
+          "id": "ownership.handoffs",
+          "points": 8,
+          "defects_for_full_loss": 3
+        }
+      ]
+    },
+    {
+      "id": "clarity",
+      "points": 10,
+      "checks": [
+        {
+          "id": "clarity.phase_names",
+          "points": 4,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "clarity.rule_names",
+          "points": 3,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "clarity.decision_help",
+          "points": 3,
+          "defects_for_full_loss": 3
+        },
+        {
+          "id": "safety.no_secrets",
+          "points": 0,
+          "defects_for_full_loss": 1
+        }
+      ]
+    }
+  ]
+}

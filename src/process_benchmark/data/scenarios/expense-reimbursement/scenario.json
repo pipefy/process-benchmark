@@ -1,0 +1,751 @@
+{
+  "id": "expense-reimbursement",
+  "version": 1,
+  "title": "Expense reimbursement with two reviews",
+  "phases": {
+    "manager": {
+      "names": [
+        "manager approval",
+        "manager review",
+        "manager",
+        "aprovacao do gestor",
+        "gestor"
+      ]
+    },
+    "finance": {
+      "names": [
+        "finance review",
+        "finance",
+        "financial review",
+        "conferencia do financeiro",
+        "financeiro"
+      ]
+    },
+    "payment": {
+      "names": [
+        "payment",
+        "pagamento"
+      ]
+    },
+    "paid": {
+      "names": [
+        "paid",
+        "reimbursed",
+        "pago",
+        "reembolsado"
+      ]
+    },
+    "rejected": {
+      "names": [
+        "rejected",
+        "declined",
+        "reprovado",
+        "recusado"
+      ]
+    }
+  },
+  "fields": {
+    "receipt": {
+      "place": "start",
+      "types": [
+        "attachment"
+      ],
+      "names": [
+        "receipt",
+        "proof",
+        "invoice",
+        "comprovante",
+        "recibo",
+        "nota fiscal"
+      ],
+      "by_type": true,
+      "any": true
+    },
+    "expense": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "select",
+        "radio_vertical",
+        "radio_horizontal",
+        "connector",
+        "number"
+      ],
+      "names": [
+        "expense",
+        "expense description",
+        "description",
+        "expense type",
+        "category",
+        "despesa",
+        "descricao",
+        "descricao da despesa",
+        "tipo de despesa",
+        "categoria"
+      ],
+      "any": true
+    },
+    "expense_amount": {
+      "place": "start",
+      "types": [
+        "currency",
+        "number"
+      ],
+      "names": [
+        "amount",
+        "value",
+        "total",
+        "valor"
+      ],
+      "by_type": true,
+      "any": true
+    },
+    "expense_date": {
+      "place": "start",
+      "types": [
+        "date",
+        "datetime"
+      ],
+      "names": [
+        "date",
+        "expense date",
+        "data",
+        "data da despesa"
+      ],
+      "by_type": true,
+      "any": true
+    },
+    "payment_details": {
+      "place": "start",
+      "types": [
+        "short_text",
+        "long_text",
+        "select",
+        "radio_vertical",
+        "radio_horizontal",
+        "connector",
+        "number"
+      ],
+      "names": [
+        "payment details",
+        "payment",
+        "bank details",
+        "bank account",
+        "pix",
+        "dados de pagamento",
+        "dados para pagamento",
+        "dados bancarios",
+        "chave pix"
+      ],
+      "any": true
+    },
+    "payment_date": {
+      "place": "payment",
+      "types": [
+        "date",
+        "datetime"
+      ],
+      "names": [
+        "payment date",
+        "paid on",
+        "data do pagamento",
+        "data de pagamento"
+      ],
+      "by_type": true,
+      "any": true
+    },
+    "manager_decision": {
+      "by_type": true,
+      "place": "manager",
+      "types": [
+        "select",
+        "radio_vertical",
+        "radio_horizontal"
+      ],
+      "names": [
+        "decision",
+        "approved",
+        "approval",
+        "result",
+        "outcome",
+        "verdict",
+        "decisao",
+        "aprovado",
+        "aprovada",
+        "aprovacao",
+        "parecer",
+        "resultado"
+      ],
+      "options": {
+        "approve": [
+          "approve",
+          "approved",
+          "yes",
+          "accept",
+          "accepted",
+          "correct",
+          "aprovar",
+          "aprovado",
+          "aprovada",
+          "sim",
+          "aceitar",
+          "correta",
+          "conforme"
+        ],
+        "reject": [
+          "reject",
+          "rejected",
+          "no",
+          "decline",
+          "declined",
+          "not approved",
+          "incorrect",
+          "reprovar",
+          "reprovado",
+          "reprovada",
+          "recusar",
+          "recusado",
+          "recusada",
+          "rejeitar",
+          "rejeitado",
+          "rejeitada",
+          "nao",
+          "nao aprovado",
+          "nao aprovada",
+          "incorreta",
+          "nao conforme"
+        ]
+      }
+    },
+    "manager_reason": {
+      "place": "manager",
+      "types": [
+        "long_text",
+        "short_text"
+      ],
+      "names": [
+        "reason",
+        "justification",
+        "comment",
+        "note",
+        "notes",
+        "motivo",
+        "justificativa",
+        "observacao",
+        "comentario"
+      ],
+      "by_type": true
+    },
+    "finance_decision": {
+      "by_type": true,
+      "place": "finance",
+      "types": [
+        "select",
+        "radio_vertical",
+        "radio_horizontal"
+      ],
+      "names": [
+        "decision",
+        "approved",
+        "approval",
+        "result",
+        "outcome",
+        "verdict",
+        "decisao",
+        "aprovado",
+        "aprovada",
+        "aprovacao",
+        "parecer",
+        "resultado",
+        "documents correct",
+        "documentacao correta",
+        "documentacao esta correta"
+      ],
+      "options": {
+        "approve": [
+          "approve",
+          "approved",
+          "yes",
+          "accept",
+          "accepted",
+          "correct",
+          "aprovar",
+          "aprovado",
+          "aprovada",
+          "sim",
+          "aceitar",
+          "correta",
+          "conforme"
+        ],
+        "reject": [
+          "reject",
+          "rejected",
+          "no",
+          "decline",
+          "declined",
+          "not approved",
+          "incorrect",
+          "reprovar",
+          "reprovado",
+          "reprovada",
+          "recusar",
+          "recusado",
+          "recusada",
+          "rejeitar",
+          "rejeitado",
+          "rejeitada",
+          "nao",
+          "nao aprovado",
+          "nao aprovada",
+          "incorreta",
+          "nao conforme"
+        ]
+      }
+    },
+    "finance_reason": {
+      "place": "finance",
+      "types": [
+        "long_text",
+        "short_text"
+      ],
+      "names": [
+        "reason",
+        "justification",
+        "comment",
+        "note",
+        "notes",
+        "motivo",
+        "justificativa",
+        "observacao",
+        "comentario"
+      ],
+      "by_type": true
+    }
+  },
+  "tests": [
+    {
+      "id": "starts-with-manager",
+      "title": "A new request waits for the manager",
+      "points": 5,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        }
+      ],
+      "expect": [
+        "manager"
+      ]
+    },
+    {
+      "id": "manager-approves",
+      "title": "The manager approves: the card goes to Finance review",
+      "points": 13,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:approve"
+          }
+        }
+      ],
+      "expect": [
+        "finance"
+      ]
+    },
+    {
+      "id": "manager-rejects-no-reason",
+      "title": "The manager rejects without a reason: the card stays",
+      "points": 8,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:reject"
+          }
+        }
+      ],
+      "expect": [
+        "manager"
+      ]
+    },
+    {
+      "id": "manager-rejects-reason-first",
+      "title": "Reason, then rejection: the card goes to Rejected",
+      "points": 11,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_reason": "Not a work expense"
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:reject"
+          }
+        }
+      ],
+      "expect": [
+        "rejected"
+      ]
+    },
+    {
+      "id": "manager-rejects-reason-last",
+      "title": "Rejection, then reason: the card goes to Rejected",
+      "points": 8,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:reject"
+          }
+        },
+        {
+          "fill": {
+            "manager_reason": "Not a work expense"
+          }
+        }
+      ],
+      "expect": [
+        "rejected"
+      ]
+    },
+    {
+      "id": "finance-approves",
+      "title": "Finance approves: the card goes to Payment",
+      "points": 13,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:approve"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "finance_decision",
+              "finance_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "finance_decision": "option:approve"
+          }
+        }
+      ],
+      "expect": [
+        "payment"
+      ]
+    },
+    {
+      "id": "finance-rejects-no-reason",
+      "title": "Finance rejects without a reason: the card stays",
+      "points": 8,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:approve"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "finance_decision",
+              "finance_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "finance_decision": "option:reject"
+          }
+        }
+      ],
+      "expect": [
+        "finance"
+      ]
+    },
+    {
+      "id": "finance-rejects-reason-first",
+      "title": "Reason, then rejection by Finance: the card goes to Rejected",
+      "points": 6,
+      "critical": true,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:approve"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "finance_decision",
+              "finance_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "finance_reason": "The receipt is not readable"
+          }
+        },
+        {
+          "fill": {
+            "finance_decision": "option:reject"
+          }
+        }
+      ],
+      "expect": [
+        "rejected"
+      ]
+    },
+    {
+      "id": "finance-rejects-reason-last",
+      "title": "Rejection by Finance, then reason: the card goes to Rejected",
+      "points": 4,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:approve"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "finance_decision",
+              "finance_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "finance_decision": "option:reject"
+          }
+        },
+        {
+          "fill": {
+            "finance_reason": "The receipt is not readable"
+          }
+        }
+      ],
+      "expect": [
+        "rejected"
+      ]
+    },
+    {
+      "id": "payment-finishes",
+      "title": "After the payment data, the card can reach Paid",
+      "points": 7,
+      "critical": false,
+      "kind": "path",
+      "steps": [
+        {
+          "create": {}
+        },
+        {
+          "complete": {
+            "except": [
+              "manager_decision",
+              "manager_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "manager_decision": "option:approve"
+          }
+        },
+        {
+          "complete": {
+            "except": [
+              "finance_decision",
+              "finance_reason"
+            ]
+          }
+        },
+        {
+          "fill": {
+            "finance_decision": "option:approve"
+          }
+        },
+        {
+          "complete": {
+            "except": []
+          }
+        },
+        {
+          "move": "paid"
+        }
+      ],
+      "expect": [
+        "paid"
+      ]
+    },
+    {
+      "id": "form-fields",
+      "title": "The form requires the five fields of the request",
+      "points": 6,
+      "critical": false,
+      "kind": "asks_for",
+      "fields": [
+        "expense",
+        "expense_amount",
+        "expense_date",
+        "receipt",
+        "payment_details"
+      ],
+      "required": true
+    },
+    {
+      "id": "payment-date",
+      "title": "Payment has the payment date",
+      "points": 2,
+      "critical": false,
+      "kind": "asks_for",
+      "fields": [
+        "payment_date"
+      ],
+      "required": false
+    },
+    {
+      "id": "final-phases",
+      "title": "Only Paid and Rejected are final",
+      "points": 4,
+      "critical": false,
+      "kind": "only_final",
+      "final": [
+        "paid",
+        "rejected"
+      ],
+      "work": [
+        "manager",
+        "finance",
+        "payment"
+      ]
+    },
+    {
+      "id": "phases-in-order",
+      "title": "The phases have the order of the request",
+      "points": 2,
+      "critical": false,
+      "kind": "in_order",
+      "phases": [
+        "manager",
+        "finance",
+        "payment",
+        "paid",
+        "rejected"
+      ]
+    },
+    {
+      "id": "only-asked-actions",
+      "title": "There is no AI agent, integration or e-mail",
+      "points": 3,
+      "critical": false,
+      "kind": "only_asked_actions"
+    }
+  ]
+}

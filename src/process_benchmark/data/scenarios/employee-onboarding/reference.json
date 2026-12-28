@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "name": "Employee onboarding",
+  "description": "Prepare everything that a new employee needs before the first weeks of work.",
+  "title_field": "101",
+  "start_form": [
+    {
+      "id": "101",
+      "label": "Employee name",
+      "type": "short_text",
+      "required": true
+    },
+    {
+      "id": "102",
+      "label": "Job title",
+      "type": "short_text",
+      "required": true
+    },
+    {
+      "id": "103",
+      "label": "Start date",
+      "type": "date",
+      "required": true
+    },
+    {
+      "id": "104",
+      "label": "Manager e-mail",
+      "type": "email",
+      "required": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "1",
+      "name": "Documents",
+      "description": "Owner: People team. Collect and check the documents. When they are complete, move the card to IT setup.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "2"
+      ],
+      "fields": []
+    },
+    {
+      "id": "2",
+      "name": "IT setup",
+      "description": "Owner: IT. Prepare the computer and the accounts. When they work, move the card to Training.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "1",
+        "3"
+      ],
+      "fields": []
+    },
+    {
+      "id": "3",
+      "name": "Training",
+      "description": "Owner: People team. Run the first training sessions. When they end, move the card to Completed.",
+      "sla_seconds": 172800,
+      "moves_to": [
+        "2",
+        "4"
+      ],
+      "fields": []
+    },
+    {
+      "id": "4",
+      "name": "Completed",
+      "done": true,
+      "description": "The employee is ready. Nothing else to do.",
+      "moves_to": [],
+      "fields": []
+    }
+  ],
+  "rules": []
+}
