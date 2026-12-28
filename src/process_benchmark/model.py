@@ -19,6 +19,9 @@ class ProcessModel:
     def __init__(self, snapshot: Snapshot) -> None:
         self.snapshot = snapshot
         self.filled_before: dict[str, set[str]] = {}
+        # Work that is slow to repeat for one condition. The entry keeps the condition,
+        # so its id() stays unique.
+        self.cache: dict[tuple[str, int], tuple[Condition, Any]] = {}
         self.phases: dict[str, Phase] = {p.id: p for p in snapshot.phases}
         self.order: dict[str, int] = {p.id: i for i, p in enumerate(snapshot.phases)}
         self.fields: dict[str, Field] = {}
@@ -61,6 +64,10 @@ class ProcessModel:
     def is_dangling(self, reference: str) -> bool:
         """True for a field id that no field has. Card attributes are not field ids."""
         return self.field(reference) is None and reference.isdigit()
+
+    def is_missing(self, reference: str) -> bool:
+        """True when no field has the reference, in a place that allows fields only."""
+        return self.field(reference) is None
 
     def reference(self, reference: str) -> str:
         """The place of a field, which stays the same when the ids change."""

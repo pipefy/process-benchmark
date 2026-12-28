@@ -7,7 +7,9 @@ three values: True, False, or None when the static data cannot tell.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import math
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from itertools import product
 from typing import Any
@@ -48,6 +50,8 @@ def same_text(left: str, right: str) -> bool:
 
 
 def _equals(field: Field | None, value: str, expected: str) -> bool | None:
+    if not expected:
+        return False  # The value is not blank here.
     if field is not None and field.type in NUMBER_TYPES:
         left, right = parse_number(value), parse_number(expected)
         if left is not None and right is not None:
@@ -68,7 +72,9 @@ def _test(expression: Expression, field: Field | None, value: Value) -> bool | N
     if value is None or blank:
         if operation == "equals":
             return not expected
-        return operation in {"not_equals", "string_not_contains"}
+        if operation == "not_equals":
+            return bool(expected)
+        return operation == "string_not_contains"
     if operation in DATE_OPERATIONS:
         return None
     if operation in _NUMERIC:
@@ -131,10 +137,8 @@ def _numeric_range_is_empty(
 def _field_can_match(field: Field, tests: list[Expression]) -> bool | None:
     operations = {t.operation for t in tests}
     equal = [t.value for t in tests if t.operation == "equals"]
-    if "blank" in operations or "" in equal:
-        demands = operations - {"blank", "not_equals", "string_not_contains"}
-        if demands - {"equals"} or any(equal):
-            return False
+    if ("blank" in operations or "" in equal) and any(map(needs_content, tests)):
+        return False
     absent = [t.value for t in tests if t.operation == "string_not_contains"]
     for test in tests:
         if test.operation == "string_contains" and any(
@@ -209,13 +213,28 @@ def _test_key(test: Expression, model: ProcessModel) -> tuple[str, str, str]:
     return model.reference(test.field), test.operation, value
 
 
-def _groups(condition: Condition, model: ProcessModel) -> dict[Any, list[Expression]]:
+def _cached(name: str, find: Callable[[Condition, ProcessModel], Any]) -> Any:
+    def wrapper(condition: Condition, model: ProcessModel) -> Any:
+        key = (name, id(condition))
+        if key not in model.cache:
+            model.cache[key] = (condition, find(condition, model))
+        return model.cache[key][1]
+
+    return wrapper
+
+
+def _find_groups(
+    condition: Condition, model: ProcessModel
+) -> dict[Any, list[Expression]]:
     """The distinct groups, in an order that depends on their meaning only."""
     groups: dict[Any, list[Expression]] = {}
     for group in condition.groups:
         tests = {_test_key(t, model): t for t in group}
         groups[tuple(sorted(tests))] = [tests[k] for k in sorted(tests)]
     return {key: groups[key] for key in sorted(groups)}
+
+
+_groups = _cached("groups", _find_groups)
 
 
 def condition_key(condition: Condition, model: ProcessModel) -> object:
@@ -242,12 +261,40 @@ def needs_content(test: Expression) -> bool:
     """Whether the test is false for a blank field."""
     if test.operation == "equals":
         return bool(test.value)
-    negative = {"blank", "not_equals", "string_not_contains"}
-    return test.operation in OPERATIONS - negative
+    if test.operation == "not_equals":
+        return not test.value
+    return test.operation in OPERATIONS - {"blank", "string_not_contains"}
 
 
-def can_match(condition: Condition, model: ProcessModel) -> bool | None:
+def _find_match(condition: Condition, model: ProcessModel) -> bool | None:
     return can_overlap((condition,), model, max(1, len(condition.groups)))
+
+
+can_match = _cached("match", _find_match)
+
+_OPPOSITES = {"equals": "not_equals", "present": "blank"}
+_OPPOSITES |= {"string_contains": "string_not_contains"}
+_OPPOSITES |= {b: a for a, b in _OPPOSITES.items()}
+MAX_OPPOSITE_GROUPS = 64
+
+
+def opposite(condition: Condition) -> Condition | None:
+    """A condition that holds when this one does not, or None if it has no short form."""
+    if not condition.readable:
+        return None
+    if condition.never:
+        return Condition()
+    if any(e.operation not in _OPPOSITES for e in condition.expressions):
+        return None
+    if math.prod(len(g) for g in condition.groups) > MAX_OPPOSITE_GROUPS:
+        return None
+    if not all(condition.groups or [()]):
+        return Condition(never=True)
+    turned = [
+        [replace(e, operation=_OPPOSITES[e.operation]) for e in group]
+        for group in condition.groups
+    ]
+    return Condition(groups=tuple(product(*turned)))
 
 
 def can_overlap(

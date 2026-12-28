@@ -49,6 +49,13 @@ def _finding(finding: Finding) -> dict[str, str]:
     return shown | ({"fix": finding.fix} if finding.fix else {})
 
 
+def _listed(findings: list[Finding]) -> list[dict[str, str]]:
+    """Phases stay in order. Rules have no order of their own, so sort them by text."""
+    if any(not f.where.startswith("phase ") for f in findings):
+        findings = sorted(findings, key=lambda f: (f.where, f.problem))
+    return [_finding(f) for f in findings]
+
+
 def is_a_process(snapshot: Snapshot) -> bool:
     has_field = bool(snapshot.start_form) or any(p.fields for p in snapshot.phases)
     return bool(snapshot.phases) and has_field
@@ -130,8 +137,8 @@ def score_quality(
                         "check": spec["id"],
                         "points_lost": rounded(points * sure / limit),
                         "points_at_risk": rounded(points * (worst - sure) / limit),
-                        "defects": [_finding(f) for f in result.defects],
-                        "unknowns": [_finding(f) for f in result.unknowns],
+                        "defects": _listed(result.defects),
+                        "unknowns": _listed(result.unknowns),
                     }
                 )
         low, high = low - lost_low, high - lost_high

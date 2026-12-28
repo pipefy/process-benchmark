@@ -24,7 +24,7 @@ It follows that nothing you add to a pipe earns points. More phases, more automa
 | `rules.references_exist`: Active rules use fields and phases that exist. **Critical** | 6 | 1 defect | The rule fails or does nothing. |
 | `rules.conditions_can_match`: Some card can satisfy the condition when the rule fires | 4 | 2 defects | A test against an option that does not exist, two tests that contradict each other, or a new card tested on a field of a later phase, turn the rule off in silence. |
 | `rules.no_conflicts`: Two rules never move the same card to different phases on the same event | 4 | 2 defects | Which one wins is not defined. |
-| `rules.survives_fill_order`: No rule moves a card before its required fields are filled, and a rule that needs several fields fires when any of them is filled last | 4 | 2 defects | The platform does not try a rule again, so the card gets stuck. |
+| `rules.survives_fill_order`: No rule moves a card before its required fields are filled, and a rule that needs several fields fires when any of them is filled last. A required field that only some cards show counts too | 4 | 2 defects | The platform does not try a rule again, so the card gets stuck. |
 | `rules.no_loops`: Rules without a condition do not move a card in a circle | 2 | 1 defect | The card never stops. |
 
 ### Data: 20 points
@@ -82,6 +82,8 @@ The simulator follows a card offline. It assumes the behavior below, which was c
 
 - The score describes the design of the process, not how the team uses it. It does not read cards, volumes or delays.
 - It trusts the final mark of a phase. A work phase marked as final needs no time limit or instructions, and only a scenario test can tell.
+- When an automation can fill a field on arrival, the scorer counts the field as filled, even if the automation has a condition.
+- When more than one field rule shows or hides the same field, the scorer may not know when the field is visible. The result is then partial.
 - It judges the structure. It cannot tell if a description is true or if the process suits the business.
 - An AI agent decides at run time. The scorer reads where an agent can move cards, but a test that depends on its decision is partial.
 - Advanced Automations and email templates are not read. A process that uses them where the request forbids it is not caught.

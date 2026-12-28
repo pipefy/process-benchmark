@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from process_benchmark.conditions import UNKNOWN, Value, evaluate
+from process_benchmark.conditions import UNKNOWN, Value, evaluate, opposite
 from process_benchmark.model import ProcessModel
-from process_benchmark.snapshot import Field
+from process_benchmark.snapshot import Condition, Field
 
 
 def is_visible(
@@ -28,6 +28,24 @@ def is_visible(
             after.add(shown)
         visible = after.pop() if len(after) == 1 else None
     return visible
+
+
+def when_visible(field: Field, model: ProcessModel, shown: bool) -> Condition | None:
+    """When the form shows the field, or hides it. None if the rules are not clear."""
+    rules = [
+        (rule.condition, actions)
+        for rule in model.snapshot.field_rules
+        if (actions := [a for a in rule.actions if model.field(a.field) is field])
+    ]
+    if len(rules) > 1:
+        return None
+    condition, actions = rules[0] if rules else (Condition(), [])
+    after = {True: True, False: True}
+    for action in actions:
+        after[action.when] = action.show
+    if after[True] == after[False]:
+        return Condition(never=after[True] is not shown)
+    return condition if after[True] is shown else opposite(condition)
 
 
 def missing_required(

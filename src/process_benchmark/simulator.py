@@ -160,7 +160,10 @@ class CardRun:
                     value = UNKNOWN
                 changed[target.id] = value
         self.values.update(changed)
-        return [[Event("field_updated", (field_id,))] for field_id in sorted(changed)]
+        # In the order of the form, because an order by id would change with the ids.
+        return [
+            [Event("field_updated", (i,))] for i in self.model.fields if i in changed
+        ]
 
     def _resolve(self, template: str | None) -> Value:
         if template is None:

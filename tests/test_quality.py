@@ -638,6 +638,14 @@ def test_credential_in_any_text_is_critical_and_hidden(place: str) -> None:
         ('{"password":"ExamplePass123!"}', True),  # pragma: allowlist secret
         ("senha = 'ExamplePass123!'", True),  # pragma: allowlist secret
         ("api_key=abcd1234********wxyz7890", False),
+        ('password="A1!b2@C3"', True),  # pragma: allowlist secret
+        ("password=[your-password]", False),
+        ("password=--------", False),
+        ("password=(Abcd1234!)", True),  # pragma: allowlist secret
+        ("password=<Abcd1234!", True),  # pragma: allowlist secret
+        ("password=(your-password)", False),
+        ("token=abababab1", True),  # pragma: allowlist secret
+        ("token=xxxxxxxxxxxx", False),
         ("token: ********1234", False),
     ],
 )
@@ -916,3 +924,141 @@ def test_rule_that_cannot_match_does_not_reopen_finished_work() -> None:
     tests = [("201", "equals", "Rejected"), ("201", "not_equals", "Rejected")]
     raw["rules"].append(move_rule("1", phase="4", tests=tests))
     assert losses(rate(raw)).keys() == {"rules.conditions_can_match"}
+
+
+APPROVED = ("201", "equals", "Approved")
+
+
+def _condition(*tests: tuple[str, str, str]) -> dict[str, Any]:
+    keys = ("field", "operation", "value")
+    return {"any_of": [[dict(zip(keys, t, strict=True)) for t in tests]]}
+
+
+def _extra_field(
+    raw: dict[str, Any], shown_if: tuple[str, str, str] | None = None, when: bool = True
+) -> None:
+    """A required field "203" in Approval, which a field rule may show or hide."""
+    item = {"id": "203", "label": "Reference", "type": "short_text", "required": True}
+    raw["phases"][1]["fields"].append(item)
+    if shown_if:
+        actions = [
+            {"field": "203", "show": s is when, "when": s} for s in (True, False)
+        ]
+        shown = {"name": "s", "condition": _condition(shown_if), "actions": actions}
+        raw["field_rules"] = [*raw.get("field_rules", []), shown]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("required", [False, True])
+def test_copy_of_a_field_from_a_later_phase_is_empty(required: bool) -> None:
+    raw = _two_phases({"kind": "card_created"}, required=True)
+    later = {"id": "202", "label": "Later", "type": "short_text", "required": required}
+    raw["phases"][1]["fields"] = [later]
+    copy = _writes({"kind": "card_created"})
+    raw["rules"].append(copy | {"writes": [{"field": "201", "value": "%{202}"}]})
+    assert rate(raw)["quality"]["score"] <= 49
+
+
+@pytest.mark.unit
+def test_order_of_contradictory_tests_does_not_change_the_score() -> None:
+    results = []
+    for tests in ([APPROVED, REJECTED], [REJECTED, APPROVED]):
+        raw = reference()
+        _extra_field(raw, APPROVED)
+        rule(raw, "Approved")["condition"] = _condition(*tests)
+        results.append(rate(raw))
+    assert results[0] == results[1]
+
+
+REJECTED = ("201", "equals", "Rejected")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("shown_if", "when", "stuck"),
+    [
+        (("104", "equals", "IT"), True, True),
+        (("104", "equals", "IT"), False, True),
+        (("103", "number_greater_than", "5000"), True, True),
+        (REJECTED, True, False),
+        (APPROVED, False, False),
+        (("201", "not_equals", "Approved"), True, False),
+    ],
+)
+def test_field_that_only_some_cards_show_can_block_them(
+    shown_if: tuple[str, str, str], when: bool, stuck: bool
+) -> None:
+    raw = reference()
+    raw["rules"] = [r for r in raw["rules"] if not r["name"].startswith("Rejected")]
+    raw["phases"][1]["moves_to"] = ["1", "3", "4"]
+    _extra_field(raw, shown_if, when)
+    result = rate(raw)
+    assert ("rules.survives_fill_order" in losses(result)) is stuck
+    assert result["status"] == "complete"
+
+
+@pytest.mark.unit
+def test_field_that_a_rule_fills_on_arrival_does_not_need_a_trigger() -> None:
+    raw = reference()
+    _extra_field(raw)
+    assert "rules.survives_fill_order" in losses(rate(raw))
+    raw["rules"].append(_writes({"kind": "card_moved", "phase": "2"}, "203"))
+    assert losses(rate(raw)) == {}
+
+
+@pytest.mark.unit
+def test_default_decision_does_not_hide_a_missing_trigger() -> None:
+    raw = reference()
+    rule(raw, "Rejected")["event"]["fields"] = ["202"]
+    before = losses(rate(raw))
+    assert "rules.survives_fill_order" in before
+    raw["rules"].append(_writes({"kind": "card_moved", "phase": "2"}))
+    assert "rules.survives_fill_order" in losses(rate(raw))
+
+
+@pytest.mark.unit
+def test_trigger_with_an_unknown_text_id_is_critical() -> None:
+    raw = reference()
+    rule(raw, "Approved")["event"]["fields"] = ["missing-field"]
+    assert "rules.references_exist" in losses(rate(raw))
+    assert rate(raw)["quality"]["score"] <= 49
+
+
+@pytest.mark.unit
+def test_rule_for_every_phase_also_reopens_finished_work() -> None:
+    raw = reference()
+    raw["rules"].append(move_rule("1", tests=[("301", "present", "")]))
+    assert "flow.final_stays_final" in losses(rate(raw))
+
+
+@pytest.mark.unit
+def test_rules_with_many_alternatives_end_quickly() -> None:
+    raw = reference()
+    raw["rules"] = []
+    for n in range(280):
+        tests = [("103", "equals", str(n * 1000 + k)) for k in range(300)]
+        item = move_rule(str(2 + n % 2), "field_updated", fields=["103"])
+        groups = [_condition(t)["any_of"][0] for t in tests]
+        raw["rules"].append(item | {"name": str(n), "condition": {"any_of": groups}})
+    started = time.perf_counter()
+    assert rate(raw)["status"] == "partial"
+    assert time.perf_counter() - started < 15
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("empty", [("equals", ""), ("blank", "")])
+def test_hidden_field_cannot_block_the_route_that_hides_it(
+    empty: tuple[str, str],
+) -> None:
+    raw = reference()
+    _extra_field(raw, ("204", *empty), when=False)
+    project = {"id": "204", "label": "Project code", "type": "short_text"}
+    raw["phases"][1]["fields"].append(project)
+    plain = rule(raw, "Approved")
+    plain["condition"] = _condition(APPROVED, ("204", *empty))
+    plain["event"]["fields"] = ["201", "204"]
+    other = {"name": "Approved project", "event": {"kind": "field_updated"}}
+    other["event"]["fields"] = ["201", "203", "204"]
+    tests = _condition(APPROVED, ("204", "present", ""))
+    raw["rules"].append(plain | other | {"condition": tests})
+    assert losses(rate(raw, "purchase-approval")) == {}

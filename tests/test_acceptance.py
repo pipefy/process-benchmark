@@ -489,3 +489,63 @@ def test_form_that_hides_a_needed_field_for_some_requests_fails() -> None:
     hide = {"name": "h", "actions": [{"field": "104", "show": False}]}
     raw["field_rules"] = [hide | {"condition": {"any_of": [[big]]}}]
     assert verdicts(rate(raw, PURCHASE)) == {"form-fields": "fail"}
+
+
+def _shown(field: str, test: tuple[str, str, str], show: bool = True) -> dict[str, Any]:
+    keys = ("field", "operation", "value")
+    condition = {"any_of": [[dict(zip(keys, test, strict=True))]]}
+    actions = [{"field": field, "show": s is show, "when": s} for s in (True, False)]
+    return {"name": f"show {field}", "condition": condition, "actions": actions}
+
+
+@pytest.mark.unit
+def test_decision_that_reveals_a_required_field_still_passes() -> None:
+    raw = reference()
+    item = {"id": "203", "label": "Budget code", "type": "short_text"}
+    raw["phases"][1]["fields"].append(item | {"required": True})
+    raw["field_rules"] = [_shown("203", ("201", "equals", "Approved"))]
+    rule(raw, "Approved")["event"]["fields"].append("203")
+    assert verdicts(rate(raw, PURCHASE)) == {}
+
+
+@pytest.mark.unit
+def test_revealed_reason_stays_empty_when_the_test_leaves_it_out() -> None:
+    raw = reference()
+    raw["phases"][1]["fields"][1]["required"] = True
+    raw["field_rules"] = [_shown("202", ("201", "equals", "Rejected"))]
+    assert verdicts(rate(raw, PURCHASE)) == {}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("test", "show", "fails"),
+    [
+        (("104", "equals", "IT"), False, True),
+        (("104", "equals", "IT"), True, True),
+        (("104", "present", ""), True, False),
+        (("104", "blank", ""), False, False),
+    ],
+)
+def test_needed_field_that_the_form_hides(
+    test: tuple[str, str, str], show: bool, fails: bool
+) -> None:
+    """A field that appears after another required answer is still always asked."""
+    raw = reference()
+    raw["field_rules"] = [_shown("101", test, show)]
+    expected = {"form-fields": "fail"} if fails else {}
+    assert verdicts(rate(raw, PURCHASE)) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("revealed", [True, False])
+def test_rule_that_clears_a_required_field_does_not_run_forever(revealed: bool) -> None:
+    raw = reference()
+    item = {"id": "203", "label": "Budget code", "type": "short_text"}
+    raw["phases"][1]["fields"].append(item | {"required": True})
+    if revealed:
+        raw["field_rules"] = [_shown("203", ("201", "equals", "Approved"))]
+    rule(raw, "Approved")["event"]["fields"].append("203")
+    clear = move_rule("1", "field_updated", [("203", "present", "")], fields=["203"])
+    clear |= {"moves_to": [], "writes": [{"field": "203", "value": ""}]}
+    raw["rules"].append(clear | {"action": "update_card_field"})
+    assert verdicts(rate(raw, PURCHASE))["approved"] in {"fail", "unknown"}

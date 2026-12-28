@@ -8,15 +8,16 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-from process_benchmark.conditions import Value
+from process_benchmark.conditions import UNKNOWN, Value, can_overlap
 from process_benchmark.model import START, ProcessModel
 from process_benchmark.simulator import CardRun, Status
-from process_benchmark.snapshot import CHOICE_TYPES, Field
+from process_benchmark.snapshot import CHOICE_TYPES, Condition, Expression, Field
 from process_benchmark.text import contains_phrase, fold
 from process_benchmark.visibility import (
     is_always_hidden,
     is_visible,
     missing_required,
+    when_visible,
 )
 
 _DEFAULTS = {
@@ -356,6 +357,7 @@ class _Runner:
         """A person fills a hidden field as soon as the form shows it."""
         for role, raw in body.items():
             waiting[self.bindings.field(role)] = self.value(role, raw)
+        phase, asked = run.phase, self._asked(run)
         while not run.stopped:
             here = self.model.phases[run.phase].fields if run.phase else ()
             shown = [
@@ -363,9 +365,23 @@ class _Runner:
                 for f in (*self.model.snapshot.start_form, *here)
                 if f.id in waiting and not self._hidden(f.id, run.values)
             ]
-            if not shown:
+            if shown:
+                run.fill(shown[0], waiting.pop(shown[0]))
+                continue
+            # The answer can show another required field. The scenario decides about its
+            # own fields, and the person fills the others.
+            new = self._asked(run) - asked - set(self.bindings.fields.values())
+            if run.phase != phase or not new:
                 return
-            run.fill(shown[0], waiting.pop(shown[0]))
+            item = next(f for f in self.model.phases[phase].fields if f.id in new)
+            asked.add(item.id)  # Once only, because a rule can clear it again.
+            run.fill(item.id, _default_value(item))
+
+    def _asked(self, run: CardRun) -> set[str]:
+        """Blank required fields that the current phase shows."""
+        if not run.phase:
+            return set()
+        return {f.id for f in missing_required(run.phase, self.model, run.values)[0]}
 
     def _step_complete(
         self, run: CardRun, body: Mapping[str, Any], _: dict[str, str]
@@ -381,6 +397,7 @@ class _Runner:
             item = next((f for f in missing if f.id not in skip), None)
             if item is None:
                 return
+            skip.add(item.id)
             run.fill(item.id, _default_value(item))
 
     def _step_move(self, run: CardRun, body: str, _: dict[str, str]) -> None:
@@ -410,7 +427,29 @@ class _Runner:
                 return Verdict.FAIL, "the form hides a needed field for some requests"
         for role in roles:
             self.bindings.field(role)
+        if spec["required"]:
+            hides = [self._can_hide(f) for f in in_form]
+            if True in hides:
+                return Verdict.FAIL, "the form hides a needed field for some requests"
+            if None in hides:
+                return Verdict.UNKNOWN, "could not tell when the form hides a field"
         return Verdict.PASS, ""
+
+    def _can_hide(self, item: Field) -> bool | None:
+        """Whether a complete form can still hide the field."""
+        if is_visible(item, self.model, dict.fromkeys(self.model.fields, UNKNOWN)):
+            return False
+        hidden = when_visible(item, self.model, False)
+        if hidden is None:
+            return None
+        # People answer the other required fields, so those are not blank.
+        answers = tuple(
+            Expression(f.id, "present", "")
+            for f in self.model.snapshot.start_form
+            if f.required and f is not item
+        )
+        full = Condition(groups=(answers,) if answers else ())
+        return can_overlap((hidden, full), self.model)
 
     def in_order(self, spec: Mapping[str, Any]) -> tuple[Verdict, str]:
         places = [self.model.order[self.bindings.phase(r)] for r in spec["phases"]]

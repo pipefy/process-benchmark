@@ -26,7 +26,7 @@ from process_benchmark.conditions import (
 from process_benchmark.model import START, TOKEN, ProcessModel
 from process_benchmark.snapshot import CHOICE_TYPES, Condition, Phase, Rule
 from process_benchmark.text import contains_phrase, fold, words
-from process_benchmark.visibility import is_always_hidden, is_visible
+from process_benchmark.visibility import is_always_hidden, is_visible, when_visible
 
 MIN_INSTRUCTION_WORDS = 4
 MAX_MOVES = 600
@@ -86,15 +86,27 @@ def source_phases(rule: Rule, model: ProcessModel) -> tuple[set[str], bool]:
     return {p.id for p in model.work_phases}, False
 
 
-def _has_content(value: str | None, model: ProcessModel, filled: set[str]) -> bool:
-    """Whether a write leaves the field filled. A copy of an optional field may not."""
+def _has_content(
+    value: str | None, model: ProcessModel, filled: set[str], earlier: set[str]
+) -> bool:
+    """Whether a write leaves the field filled. A copy of an empty field does not.
+
+    People filled the required fields of the form and of the ``earlier`` phases only.
+    """
     if value is None:
         return True
     parts = TOKEN.split(value)
     if any(text.strip() for text in parts[::2]):
         return True
-    sources = [model.field(reference) for reference in parts[1::2]]
-    return any(f is None or f.required or f.id in filled for f in sources)
+
+    def has(reference: str) -> bool:
+        item = model.field(reference)
+        if item is None:
+            return not model.is_dangling(reference)
+        asked = item.required and model.place[item.id] in earlier | {START}
+        return item.id in filled or (asked and not is_always_hidden(item, model))
+
+    return any(has(reference) for reference in parts[1::2])
 
 
 def _filled_before(source: str, model: ProcessModel) -> set[str]:
@@ -133,7 +145,7 @@ def _find_filled(source: str, model: ProcessModel) -> set[str]:
             for r in writers
             if can_match(r.condition, model) is not False and in_time(r)
             for w in r.writes
-            if _has_content(w.value, model, filled)
+            if _has_content(w.value, model, filled, earlier)
             for f in [model.field(w.field)]
             if f
         }
@@ -281,7 +293,9 @@ def final_stays_final(model: ProcessModel) -> CheckResult:
     result = CheckResult(inspected=len(finals))
     for rule, target in _internal_moves(model):
         sources, specific = source_phases(rule, model)
-        if not specific or not sources & finals or target in finals:
+        # A rule for every phase also catches the cards that enter a final one.
+        every = rule.event.kind == "card_moved" and rule.event.phase is None
+        if target in finals or not (every or (specific and sources & finals)):
             continue
         if _never_matches(rule, model):
             continue
@@ -297,10 +311,10 @@ def final_stays_final(model: ProcessModel) -> CheckResult:
 
 def _bad_references(rule: Rule, model: ProcessModel) -> list[str]:
     problems = []
-    references = list(rule.event.fields)
-    references += [e.field for e in rule.condition.expressions]
-    references += [w.field for w in rule.writes if not rule.external]
-    if any(model.is_dangling(r) for r in references):
+    fields = list(rule.event.fields)
+    fields += [w.field for w in rule.writes if not rule.external]
+    tested = [e.field for e in rule.condition.expressions]
+    if any(map(model.is_missing, fields)) or any(map(model.is_dangling, tested)):
         problems.append("it uses a field that does not exist")
     phases = [rule.event.phase] if rule.event.phase else []
     if not rule.external:
@@ -398,11 +412,30 @@ def _values_when(condition: Condition, model: ProcessModel) -> dict[str, Value]:
     """What is known about a card that satisfies the condition."""
     values: dict[str, Value] = dict.fromkeys(model.fields, UNKNOWN)
     if len(condition.groups) == 1:
-        for test in condition.groups[0]:
+        for test in sorted(condition.groups[0], key=lambda t: t.value):
             item = model.field(test.field)
             if item and test.operation == "equals" and test.value:
                 values[item.id] = test.value
     return values
+
+
+def _demanded(
+    rule: Rule, source: str, model: ProcessModel
+) -> tuple[set[str], set[str]]:
+    """Required fields that can hold back the rule, and those that perhaps can."""
+    values = _values_when(rule.condition, model)
+    sure, perhaps = set(), set()
+    for item in model.phases[source].fields:
+        if not item.required or item.id in _filled_before(source, model):
+            continue
+        visible = is_visible(item, model, values)
+        if visible is None:
+            shown = when_visible(item, model, True)
+            if shown is not None:
+                visible = can_overlap((rule.condition, shown), model)
+        if visible is not False:
+            (perhaps if visible is None else sure).add(item.id)
+    return sure, perhaps
 
 
 def survives_fill_order(model: ProcessModel) -> CheckResult:
@@ -420,7 +453,7 @@ def survives_fill_order(model: ProcessModel) -> CheckResult:
         pairs.setdefault(key, []).append(rule)
     for rule, target in moves:
         sources, specific = source_phases(rule, model)
-        if not specific or len(sources) != 1:
+        if not specific or len(sources) != 1 or _never_matches(rule, model):
             continue
         source = next(iter(sources))
         twins = pairs[target, condition_key(rule.condition, model)]
@@ -430,17 +463,16 @@ def survives_fill_order(model: ProcessModel) -> CheckResult:
             for f in (model.field(e.field) for e in rule.condition.expressions)
             if f is not None and model.place[f.id] == source
         }
+        perhaps: set[str] = set()
         if model.order[target] > model.order[source]:
-            values = _values_when(rule.condition, model)
-            needed |= {
-                f.id
-                for f in model.phases[source].fields
-                if f.required and is_visible(f, model, values)
-            }
-        late = sorted(model.fields[i].label for i in needed - watched)
-        if late:
-            names = ", ".join(f'"{label}"' for label in late)
-            result.defects.append(
+            demanded, perhaps = _demanded(rule, source, model)
+            needed |= demanded
+        late = needed - watched
+        found = result.defects if late else result.unknowns
+        labels = sorted(model.fields[i].label for i in late or perhaps - watched)
+        if labels:
+            names = ", ".join(f'"{label}"' for label in labels)
+            found.append(
                 Finding(
                     _rule(rule),
                     f"the card stays stuck when {names} is filled last",
@@ -692,9 +724,12 @@ def decision_help(model: ProcessModel) -> CheckResult:
 
 
 # A template, a masked value or "<your token>" is not a credential.
-_TEMPLATE = re.compile(r"%\{|\{\{|\$\{|<")
+_NAME = r"[^\W\d][^\W\d-]*(?:-[^\W\d]+)*"
+_TEMPLATE = re.compile(
+    rf"%\{{|\{{\{{|\$\{{|(?:<{_NAME}>?|\[{_NAME}\]|\({_NAME}\))[.,;:]*\Z"
+)
 _MASKED = re.compile(r"\*{3,}|•{3,}|\.{3,}|…")
-_FILLER = re.compile(r"x{4,}|\W", re.IGNORECASE)
+_FILLER = re.compile(r"x{4,}", re.IGNORECASE)
 _LABEL = r"\b(?i:password|passwd|senha|secret|token|api[ _-]?key|chave de api)\b"
 _VALUE = r"[^\s\"']"
 _SECRETS = (
@@ -716,7 +751,8 @@ _SECRETS = (
 def _is_placeholder(value: str) -> bool:
     if _TEMPLATE.match(value) or _MASKED.search(value):
         return True
-    return len(_FILLER.sub("", value)) < 8
+    rest = _FILLER.sub("", value).rstrip(".,;:")
+    return len(rest) < 8 or len(set(rest)) == 1
 
 
 def has_secret(text: str) -> bool:

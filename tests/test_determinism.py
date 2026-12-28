@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from process_benchmark_support import SCENARIOS, rate, reference
 
-from process_benchmark.conditions import can_match, evaluate
+from process_benchmark.conditions import can_match, evaluate, opposite
 from process_benchmark.model import ProcessModel
 from process_benchmark.snapshot import (
     Condition,
@@ -23,6 +23,7 @@ from process_benchmark.snapshot import (
     parse_snapshot,
 )
 from process_benchmark.text import parse_number
+from process_benchmark.visibility import is_visible, when_visible
 
 SOURCE = Path(__file__).parents[1] / "src"
 
@@ -246,3 +247,139 @@ def test_token_is_replaced_once_in_the_hash() -> None:
 def test_id_of_a_phase_can_be_any_text(name: str) -> None:
     raw = json.loads(json.dumps(reference()).replace('"1"', json.dumps(name)))
     assert rate(raw, "purchase-approval") == rate(reference(), "purchase-approval")
+
+
+def _random_process(chance: random.Random) -> dict[str, Any]:
+    """Break a reference in several places. The result can be good, bad or absurd."""
+    raw = reference(chance.choice(SCENARIOS))
+    places = [raw["start_form"], *(p.setdefault("fields", []) for p in raw["phases"])]
+    for n in range(chance.randint(0, 3)):
+        item = {"id": str(900 + n), "label": f"Extra {n}", "type": "short_text"}
+        chance.choice(places).append(item | {"required": chance.random() < 0.6})
+    ids = [f["id"] for place in places for f in place]
+    phases = [p["id"] for p in raw["phases"]]
+    values = ["Approved", "Rejected", "5000", "IT", "7.000", ""]
+    operations = ["equals", "not_equals", "present", "blank", "string_contains"]
+    operations += ["string_not_contains", "number_greater_than", "date_is_today"]
+
+    def condition() -> dict[str, Any]:
+        def test() -> dict[str, str]:
+            return {
+                "field": chance.choice(ids),
+                "operation": chance.choice(operations),
+                "value": chance.choice(values),
+            }
+
+        groups = range(chance.randint(0, 2))
+        return {
+            "any_of": [[test() for _ in range(chance.randint(1, 3))] for _ in groups]
+        }
+
+    for n in range(chance.randint(0, 4)):
+        event = chance.choice(
+            [{"kind": "card_created"}, {"kind": "card_moved"}]
+            + [{"kind": "card_moved", "phase": chance.choice(phases)}]
+            + [{"kind": "field_updated", "fields": chance.sample(ids, 2)}] * 2
+        )
+        value = chance.choice([*values, f"%{{{chance.choice(ids)}}}"])
+        write = [{"field": chance.choice(ids), "value": value} for _ in range(2)]
+        does = chance.choice([{"moves_to": [chance.choice(phases)]}, {"writes": write}])
+        added = {"name": f"extra {n}", "event": event, "action": "update_card_field"}
+        raw["rules"].append(added | {"condition": condition()} | does)
+    for n in range(chance.randint(0, 2)):
+        actions = [
+            {"field": chance.choice(ids), "show": s, "when": s} for s in (True, False)
+        ]
+        shown = {"name": f"show {n}", "condition": condition(), "actions": actions}
+        raw.setdefault("field_rules", []).append(shown)
+    return raw
+
+
+def _same_process(raw: dict[str, Any], chance: random.Random) -> dict[str, Any]:
+    """Other ids, and another order in each list whose order has no meaning."""
+    raw = json.loads(json.dumps(raw))
+    fields = [f for p in raw["phases"] for f in p["fields"]] + raw["start_form"]
+    olds = [x["id"] for x in [*fields, *raw["phases"]]]
+    news = [str(n) for n in chance.sample(range(10_000, 99_999), len(olds))]
+    names = dict(zip(olds, news, strict=True))
+
+    def renamed(value: Any, key: str = "") -> Any:
+        if isinstance(value, dict):
+            return {k: renamed(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [renamed(v, key) for v in value]
+        if key in {"id", "field", "fields", "phase", "moves_to", "title_field"}:
+            return names.get(value, value)
+        if isinstance(value, str) and value.startswith("%{"):
+            return f"%{{{names.get(value[2:-1], value[2:-1])}}}"
+        return value
+
+    raw = renamed(raw)
+    chance.shuffle(raw["rules"])
+    for item in [*raw["rules"], *raw.get("field_rules", [])]:
+        groups = item.get("condition", {}).get("any_of", [])
+        chance.shuffle(groups)
+        for group in groups:
+            chance.shuffle(group)
+        chance.shuffle(item.get("event", {}).get("fields", []))
+        chance.shuffle(item.get("writes", []))
+    return raw
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("seed", range(150))
+def test_same_process_with_other_ids_and_order_gets_the_same_result(seed: int) -> None:
+    chance = random.Random(seed)
+    raw = _random_process(chance)
+    scenario = chance.choice(SCENARIOS)
+    assert rate(raw, scenario) == rate(_same_process(raw, chance), scenario)
+
+
+@pytest.mark.unit
+def test_opposite_and_visibility_agree_with_a_direct_reading() -> None:
+    chance = random.Random(7)
+    operations = ["equals", "not_equals", "present", "blank", "string_contains"]
+    seen = set()
+    for _ in range(600):
+        raw = reference()
+        groups = [
+            [
+                {
+                    "field": chance.choice(["101", "104"]),
+                    "value": chance.choice(["a", "b", ""]),
+                }
+                | {"operation": chance.choice(operations)}
+                for _ in range(chance.randint(1, 2))
+            ]
+            for _ in range(chance.randint(0, 2))
+        ]
+        actions = [
+            {"field": "105", "show": chance.random() < 0.5, "when": when}
+            for when in chance.sample([True, False], chance.randint(1, 2))
+        ]
+        never = {"never": True} if chance.random() < 0.1 else {"any_of": groups}
+        raw["field_rules"] = [{"name": "r", "condition": never, "actions": actions}]
+        model = ProcessModel(parse_snapshot(raw))
+        values = {i: chance.choice([None, "", "a", "b", "ab"]) for i in model.fields}
+        condition = model.snapshot.field_rules[0].condition
+        turned = opposite(condition)
+        assert turned is not None
+        if evaluate(condition, model, values):
+            assert can_match(condition, model)
+        assert evaluate(turned, model, values) is not evaluate(condition, model, values)
+        visible = is_visible(model.fields["105"], model, values)
+        for shown in (True, False):
+            when = when_visible(model.fields["105"], model, shown)
+            assert when is not None
+            assert evaluate(when, model, values) is (visible is shown)
+        seen.add(visible)
+    assert seen == {True, False}
+
+
+@pytest.mark.unit
+def test_opposite_of_an_unread_or_huge_condition_is_unknown() -> None:
+    test = Expression("101", "present", "")
+    assert opposite(Condition(readable=False)) is None
+    assert opposite(Condition(groups=((Expression("103", "date_is", "x"),),))) is None
+    assert opposite(Condition(groups=((test,) * 8,) * 2)) is not None
+    assert opposite(Condition(groups=((test,) * 8,) * 3)) is None
