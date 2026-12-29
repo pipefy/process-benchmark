@@ -38,8 +38,13 @@
       "points": 20,
       "checks": [
         {
+          "id": "rules.enabled",
+          "points": 4,
+          "defects_for_full_loss": 2
+        },
+        {
           "id": "rules.references_exist",
-          "points": 6,
+          "points": 2,
           "defects_for_full_loss": 1
         },
         {
@@ -70,7 +75,12 @@
       "checks": [
         {
           "id": "data.intake_form",
-          "points": 8,
+          "points": 5,
+          "defects_for_full_loss": 1
+        },
+        {
+          "id": "data.required_fields",
+          "points": 3,
           "defects_for_full_loss": 1
         },
         {

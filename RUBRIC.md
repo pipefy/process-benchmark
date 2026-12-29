@@ -21,17 +21,19 @@ It follows that nothing you add to a pipe earns points. More phases, more automa
 
 | Check | Points | Full loss at | Why |
 |-------|--------|--------------|-----|
-| `rules.references_exist`: Active rules use fields and phases that exist. **Critical** | 6 | 1 defect | The rule fails or does nothing. |
+| `rules.enabled`: No automation that moves a card inside the pipe is turned off, unless an active rule makes the same move for some of the same cards | 4 | 2 defects | The board shows a step that nobody takes. An agent, or a rule that acts on another pipe, can be off on purpose. |
+| `rules.references_exist`: Active rules use fields and phases that exist. **Critical** | 2 | 1 defect | The rule fails or does nothing. |
 | `rules.conditions_can_match`: Some card can satisfy the condition when the rule fires | 4 | 2 defects | A test against an option that does not exist, two tests that contradict each other, or a new card tested on a field of a later phase, turn the rule off in silence. |
 | `rules.no_conflicts`: Two rules never move the same card to different phases on the same event | 4 | 2 defects | Which one wins is not defined. |
 | `rules.survives_fill_order`: No rule moves a card before its required fields are filled, and a rule that needs several fields fires when any of them is filled last. A required field that only some cards show counts too | 4 | 2 defects | The platform does not try a rule again, so the card gets stuck. |
-| `rules.no_loops`: Rules without a condition do not move a card in a circle | 2 | 1 defect | The card never stops. |
+| `rules.no_loops`: Rules without a condition that start when a card enters a phase do not move it in a circle | 2 | 1 defect | The card never stops. |
 
 ### Data: 20 points
 
 | Check | Points | Full loss at | Why |
 |-------|--------|--------------|-----|
-| `data.intake_form`: The start form shows at least one field | 8 | 1 defect | The first person has nothing to work with. |
+| `data.intake_form`: The start form shows at least one field | 5 | 1 defect | The first person has nothing to work with. |
+| `data.required_fields`: The start form or a work phase requires at least one field | 3 | 1 defect | An empty card can go to the end. |
 | `data.choice_options`: Choice fields have options, and none repeats | 4 | 2 defects | People pick between two equal answers. |
 | `data.field_rules_work`: Rules that show or hide fields point at real fields and possible values | 2 | 1 defect | The field stays in the wrong state. |
 | `data.card_title`: A field gives the card its title | 3 | 1 defect | Cards on the board cannot be told apart. |
@@ -84,8 +86,11 @@ The simulator follows a card offline. It assumes the behavior below, which was c
 - It trusts the final mark of a phase. A work phase marked as final needs no time limit or instructions, and only a scenario test can tell.
 - When an automation can fill a field on arrival, the scorer counts the field as filled, even if the automation has a condition.
 - When more than one field rule shows or hides the same field, the scorer may not know when the field is visible. The result is then partial.
+- It is generous with weak processes. In a blind comparison on 8 pipes with a panel of five AI judges, the order was similar (rank correlation 0.78), but the weakest pipes scored about 40 to 50 points above the panel. Use the score to compare processes and to find defects, not as a pass mark.
 - It judges the structure. It cannot tell if a description is true or if the process suits the business.
 - An AI agent decides at run time. The scorer reads where an agent can move cards, but a test that depends on its decision is partial.
+- The settings of HTTP and email actions are not read, so `safety.no_secrets` does not see a credential in a header, an address or a body.
+- A scenario does not notice an automation that does a step before the person who should do it by hand.
 - Advanced Automations and email templates are not read. A process that uses them where the request forbids it is not caught.
 - Synonyms cover common names in English and Portuguese. Other names need a bindings file.
 - The scenarios are public, so a model can learn them. A high score on them is not proof of quality on other requests.

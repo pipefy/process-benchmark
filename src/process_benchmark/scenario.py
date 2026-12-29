@@ -358,6 +358,7 @@ class _Runner:
         for role, raw in body.items():
             waiting[self.bindings.field(role)] = self.value(role, raw)
         phase, asked = run.phase, self._asked(run)
+        seen: set[frozenset[Any]] = set()
         while not run.stopped:
             here = self.model.phases[run.phase].fields if run.phase else ()
             shown = [
@@ -371,11 +372,18 @@ class _Runner:
             # The answer can show another required field. The scenario decides about its
             # own fields, and the person fills the others.
             new = self._asked(run) - asked - set(self.bindings.fields.values())
-            if run.phase != phase or not new:
+            if run.phase != phase or not new or self._repeats(run, seen):
                 return
             item = next(f for f in self.model.phases[phase].fields if f.id in new)
-            asked.add(item.id)  # Once only, because a rule can clear it again.
             run.fill(item.id, _default_value(item))
+
+    def _repeats(self, run: CardRun, seen: set[frozenset[Any]]) -> bool:
+        """Whether the answers go in a circle, because a rule clears them again."""
+        state = frozenset(run.values.items())
+        if state in seen or len(seen) > 4 * len(self.model.fields):
+            return True
+        seen.add(state)
+        return False
 
     def _asked(self, run: CardRun) -> set[str]:
         """Blank required fields that the current phase shows."""
@@ -390,14 +398,13 @@ class _Runner:
         skip = {
             self.bindings.fields[r] for r in body["except"] if r in self.bindings.fields
         }
-        phase = run.phase
+        phase, seen = run.phase, set[frozenset[Any]]()
         # An answer can show another required field, so look again after each one.
         while phase and run.phase == phase and not run.stopped:
             missing, _certain = missing_required(phase, self.model, run.values)
             item = next((f for f in missing if f.id not in skip), None)
-            if item is None:
+            if item is None or self._repeats(run, seen):
                 return
-            skip.add(item.id)
             run.fill(item.id, _default_value(item))
 
     def _step_move(self, run: CardRun, body: str, _: dict[str, str]) -> None:

@@ -34,9 +34,9 @@ From a checkout, use `uvx --from . process-benchmark`.
 ## Read the result
 
 - **`complete`** gives one number. Only complete scores can be compared.
-- **`partial`** gives a range. The low end assumes that everything unknown is wrong, and the high end assumes that it is right.
+- **`partial`** gives a range, or one number when a cap makes both ends equal. The low end assumes that everything unknown is wrong, and the high end assumes that it is right.
 - `input_sha256` identifies the process, not its ids: two pipes with the same content have the same hash. The result also names the rubric, the scenario and the scorer version. Quote them next to the score.
-- Each lost point comes with the place, the problem and the fix.
+- Each point lost in Quality comes with the place, the problem and the fix. A failed acceptance test says what went wrong.
 
 ## Scenarios
 
@@ -82,7 +82,7 @@ Anything that builds a process can take part: an agent with any model, a product
 
 ## Bring your own snapshot
 
-`capture` is one way to make a snapshot. Any program can write the same JSON for a process that comes from another place. `process-benchmark scenarios purchase-approval --file reference` prints a full example.
+`capture` is one way to make a snapshot. Any program can write the same JSON for a process that comes from another place. `process-benchmark scenarios purchase-approval --file reference` prints an example.
 
 | Key | Content |
 |-----|---------|
@@ -92,8 +92,9 @@ Anything that builds a process can take part: an agent with any model, a product
 | `start_form` | List of fields |
 | `phases` | In board order: `id`, `name`, `done`, `description`, `sla_seconds`, `moves_to` (phase ids that a person can move the card to), `fields` |
 | field | `id`, `label`, `type`, `required`, `options`, `description`, `aliases` (other ids of the same field) |
-| `rules` | Automations and agent behaviors: `name`, `event` (`kind`, `fields`, `phase`), `action`, `condition`, `active`, `moves_to`, `writes` (`field`, `value`; no `value` when it is not known), `external` (acts on another card or pipe), `by_agent`, `text` |
+| `rules` | Automations and agent behaviors: `name`, `event` (`kind`, `fields`, `phase`), `action`, `condition`, `active` (on when the key is absent), `moves_to`, `writes` (`field`, `value`; no `value` when it is not known), `external` (acts on another card or pipe), `by_agent`, `text` |
 | `field_rules` | Conditions that show or hide fields, in the order that they apply: `name`, `condition`, `actions` (`field`, `show`, `when`) |
+| `event.kind` | `card_created`, `card_moved` (enters `phase`), `card_left_phase` (leaves `phase`) and `field_updated` (any of `fields`). The scorer accepts any other kind, but it does not know which phase the card is in, so check the spelling |
 | condition | `any_of`: a list of groups. A group is a list of tests (`field`, `operation`, `value`) that must all hold. No groups means always. `never: true` means that it matches no card, and `readable: false` that it could not be read |
 | `gaps` | What could not be read: `area` (`rules`, `agents` or `field_rules`) and `reason` |
 
@@ -103,7 +104,7 @@ Unknown keys, repeated ids and wrong types are refused. Declare a gap when you c
 
 - A published rubric does not change. A change that moves any score needs a new file in `data/rubrics/`, and the old one stays. The same goes for the `version` of a scenario.
 - A change in the scorer that moves a score needs a new package version.
-- The tests are in `tests/test_process_benchmark_*.py`. Each check has a planted defect that costs that check and no other.
+- The tests are in `tests/`. Each check has a planted defect, and the test names every check that the defect costs.
 
 ## Versions
 

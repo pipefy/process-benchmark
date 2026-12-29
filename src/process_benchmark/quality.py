@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from itertools import combinations, islice
 from typing import Any
@@ -24,7 +24,14 @@ from process_benchmark.conditions import (
     needs_content,
 )
 from process_benchmark.model import START, TOKEN, ProcessModel
-from process_benchmark.snapshot import CHOICE_TYPES, Condition, Phase, Rule
+from process_benchmark.snapshot import (
+    CHOICE_TYPES,
+    Condition,
+    Event,
+    Field,
+    Phase,
+    Rule,
+)
 from process_benchmark.text import contains_phrase, fold, words
 from process_benchmark.visibility import is_always_hidden, is_visible, when_visible
 
@@ -32,6 +39,7 @@ MIN_INSTRUCTION_WORDS = 4
 MAX_MOVES = 600
 MAX_PAIRS = 20_000
 MIN_COMBINATIONS = 16
+MAX_DEMAND_COMBINATIONS = 500_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +56,8 @@ class CheckResult:
     inspected: int = 0
     critical: bool = False
     critical_unknown: bool = False
+    # The check gave up, so it can have any number of defects.
+    unresolved: bool = False
 
 
 Check = Callable[[ProcessModel], CheckResult]
@@ -366,14 +376,72 @@ def conditions_can_match(model: ProcessModel) -> CheckResult:
     return result
 
 
+def enabled(model: ProcessModel) -> CheckResult:
+    """A move that is off and that no active rule makes. Agents are optional.
+
+    An active rule replaces it when some card satisfies both conditions.
+    """
+    moves = [
+        r
+        for r in model.snapshot.rules
+        if not (r.by_agent or r.external) and set(r.moves_to) & set(model.phases)
+    ]
+    result = CheckResult(inspected=len(moves))
+    off = [r for r in moves if not r.active]
+    made: dict[tuple[str, str], list[Rule]] = {}
+    for rule, target in _internal_moves(model) if off else []:
+        if not _never_matches(rule, model):
+            for source in source_phases(rule, model)[0]:
+                made.setdefault((source, target), []).append(rule)
+    ways = [
+        [(s, t) for s in source_phases(r, model)[0] for t in r.moves_to if s != t]
+        for r in off
+    ]
+    pairs = sum(len(made.get(way, ())) for each in ways for way in each)
+    if pairs > MAX_PAIRS:
+        result.unresolved = True
+        result.unknowns.append(
+            Finding("automations", "there are too many of them to compare", "")
+        )
+        return result
+    limit = max(MIN_COMBINATIONS, MAX_COMBINATIONS // max(1, pairs))
+    for rule, each in zip(off, ways, strict=True):
+        found = [
+            {
+                can_overlap((rule.condition, other.condition), model, limit)
+                for other in made.get(way, ())
+            }
+            for way in each
+        ]
+        open_ways = [overlaps for overlaps in found if True not in overlaps]
+        if not open_ways:
+            continue
+        doubt = all(None in overlaps for overlaps in open_ways)
+        (result.unknowns if doubt else result.defects).append(
+            Finding(
+                _rule(rule),
+                "it should move the card and it is turned off",
+                "Turn it on, or delete it if the process does not need it.",
+            )
+        )
+    return result
+
+
+def _arrival(event: Event, model: ProcessModel) -> Event:
+    """A new card also enters the first phase, so both events come together."""
+    if event.kind == "card_created" and model.entry:
+        return Event("card_moved", phase=model.entry.id)
+    return event
+
+
 def _same_event(left: Rule, right: Rule, model: ProcessModel) -> bool:
-    a, b = left.event, right.event
+    a, b = _arrival(left.event, model), _arrival(right.event, model)
     if a.kind != b.kind:
         return False
     if a.kind == "field_updated":
         ids = [{f.id for f in map(model.field, event.fields) if f} for event in (a, b)]
         return bool(ids[0] & ids[1])
-    if a.kind in {"card_created", "card_moved", "card_left_phase"}:
+    if a.kind in {"card_moved", "card_left_phase"}:
         return a.phase is None or b.phase is None or a.phase == b.phase
     return False
 
@@ -388,6 +456,7 @@ def no_conflicts(model: ProcessModel) -> CheckResult:
     )
     pairs = list(islice(rivals, MAX_PAIRS + 1)) if len(moves) <= MAX_MOVES else []
     if len(moves) > MAX_MOVES or len(pairs) > MAX_PAIRS:
+        result.unresolved = True
         result.unknowns.append(
             Finding("automations", "there are too many of them to compare", "")
         )
@@ -420,7 +489,7 @@ def _values_when(condition: Condition, model: ProcessModel) -> dict[str, Value]:
 
 
 def _demanded(
-    rule: Rule, source: str, model: ProcessModel
+    rule: Rule, source: str, model: ProcessModel, limit: int
 ) -> tuple[set[str], set[str]]:
     """Required fields that can hold back the rule, and those that perhaps can."""
     values = _values_when(rule.condition, model)
@@ -432,7 +501,7 @@ def _demanded(
         if visible is None:
             shown = when_visible(item, model, True)
             if shown is not None:
-                visible = can_overlap((rule.condition, shown), model)
+                visible = can_overlap((rule.condition, shown), model, limit)
         if visible is not False:
             (perhaps if visible is None else sure).add(item.id)
     return sure, perhaps
@@ -446,6 +515,10 @@ def survives_fill_order(model: ProcessModel) -> CheckResult:
         if r.event.kind == "field_updated" and not r.by_agent
     ]
     result = CheckResult(inspected=len(moves))
+    # The same share for each pair of a rule and a field, whatever their order.
+    required = sum(f.required for f in model.fields.values())
+    share = MAX_DEMAND_COMBINATIONS // max(1, len(moves) * required)
+    limit = min(MAX_COMBINATIONS, max(MIN_COMBINATIONS, share))
     # Rules with the same move and condition can cover the orders together.
     pairs: dict[Any, list[Rule]] = {}
     for rule, target in moves:
@@ -465,7 +538,7 @@ def survives_fill_order(model: ProcessModel) -> CheckResult:
         }
         perhaps: set[str] = set()
         if model.order[target] > model.order[source]:
-            demanded, perhaps = _demanded(rule, source, model)
+            demanded, perhaps = _demanded(rule, source, model, limit)
             needed |= demanded
         late = needed - watched
         found = result.defects if late else result.unknowns
@@ -528,15 +601,50 @@ def no_loops(model: ProcessModel) -> CheckResult:
     return result
 
 
+def _none_shown(fields: Iterable[Field], model: ProcessModel) -> bool | None:
+    """Whether people see none of the fields. None if a field rule is not clear."""
+    unclear = {
+        item.id
+        for rule in model.snapshot.field_rules
+        if _unreadable(rule.condition, model)
+        for item in (model.field(a.field) for a in rule.actions)
+        if item is not None
+    }
+    shown = [f for f in fields if not is_always_hidden(f, model)]
+    if not shown:
+        return True
+    values = dict.fromkeys(model.fields, UNKNOWN)
+    doubtful = [f.id in unclear and not is_visible(f, model, values) for f in shown]
+    return None if all(doubtful) else False
+
+
 def intake_form(model: ProcessModel) -> CheckResult:
     form = model.snapshot.start_form
     result = CheckResult(inspected=len(form))
-    if all(is_always_hidden(f, model) for f in form):
-        result.defects.append(
+    empty = _none_shown(form, model)
+    if empty is not False:
+        (result.defects if empty else result.unknowns).append(
             Finding(
                 "start form",
                 "it asks for nothing",
                 "Ask for the data that the first decision needs.",
+            )
+        )
+    return result
+
+
+def required_fields(model: ProcessModel) -> CheckResult:
+    """The form or a work phase requires some field that a person can see."""
+    fields = [*model.snapshot.start_form]
+    fields += [f for p in model.work_phases for f in p.fields]
+    result = CheckResult(inspected=len(fields))
+    missing = _none_shown((f for f in fields if f.required), model)
+    if missing is not False:
+        (result.defects if missing else result.unknowns).append(
+            Finding(
+                "pipe",
+                "no field is required, so an empty card can go to the end",
+                "Require the data that the process cannot work without.",
             )
         )
     return result
@@ -730,37 +838,52 @@ _TEMPLATE = re.compile(
 )
 _MASKED = re.compile(r"\*{3,}|•{3,}|\.{3,}|…")
 _FILLER = re.compile(r"x{4,}", re.IGNORECASE)
+# "8-character" and "8-16-characters" tell how long the value must be.
+_UNIT = r"char(?:acter)?s?|caracter(?:es)?|d[ií]gitos?|digits?|letters?|letras?"
+_LENGTH = re.compile(
+    rf"\d+(?:[-\u2010-\u2014]\d+)?[-\u2010-\u2014](?:{_UNIT})(?:-long)?[.,;:)]*\Z",
+    re.IGNORECASE,
+)
 _LABEL = r"\b(?i:password|passwd|senha|secret|token|api[ _-]?key|chave de api)\b"
 _VALUE = r"[^\s\"']"
+# These two look at the whole value first and at its content later, because a pattern
+# that does both at once takes too long on a long text.
+_TOKEN_LIKE = re.compile(r"(?<![\w-])(?=([\w-]{11,}\.[\w-]{8,}\.[\w-]{8,}))")
+_JWT = re.compile(r"\beyJ[\w-]{8,}\.")
+_LABELED = re.compile(
+    rf"{_LABEL}[\"']?\s*(?:[:=]|\bis\b|\bé\b)\s*[\"']?({_VALUE}{{8,}})"
+)
+# A plain word after a colon can be help text ("Password: required"), so there the value
+# needs a digit or a capital in the middle. The same goes for a space after an equals
+# sign ("Senha = obrigatória").
+_NOT_A_WORD = re.compile(r"\d|[a-z][A-Z]")
 _SECRETS = (
-    re.compile(r"\b(eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,})"),
     re.compile(r"(-----BEGIN [A-Z ]*PRIVATE KEY-----)"),
     re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b"),
     re.compile(r"\b((?:sk|pk|ghp|gho|xoxb|xoxp|glpat)[-_][\w-]{16,})"),
     re.compile(r"\bbearer\s+([\w.~+/-]{20,})", re.IGNORECASE),
-    # A plain word after a colon can be help text ("Password: required"), so there the
-    # value needs a digit or a capital in the middle.
-    re.compile(
-        rf"{_LABEL}[\"']?\s*(?:[:=]|\bis\b|\bé\b)\s*[\"']?"
-        rf"(?={_VALUE}*(?:\d|[a-z][A-Z]))({_VALUE}{{8,}})"
-    ),
     re.compile(rf"{_LABEL}[\"']?=[\"']?({_VALUE}{{8,}})"),
 )
 
 
 def _is_placeholder(value: str) -> bool:
-    if _TEMPLATE.match(value) or _MASKED.search(value):
+    if _TEMPLATE.match(value) or _MASKED.search(value) or _LENGTH.match(value):
         return True
     rest = _FILLER.sub("", value).rstrip(".,;:")
-    return len(rest) < 8 or len(set(rest)) == 1
+    # A row of one symbol is a mask. A row of one digit or letter can be a real password.
+    return len(rest) < 8 or (len(set(rest)) == 1 and not rest[0].isalnum())
+
+
+def _suspects(text: str) -> Iterator[str]:
+    for pattern in _SECRETS:
+        yield from (m.group(1) for m in pattern.finditer(text))
+    for pattern, content in ((_TOKEN_LIKE, _JWT), (_LABELED, _NOT_A_WORD)):
+        found = (m.group(1) for m in pattern.finditer(text))
+        yield from (value for value in found if content.search(value))
 
 
 def has_secret(text: str) -> bool:
-    return any(
-        not _is_placeholder(match.group(1))
-        for pattern in _SECRETS
-        for match in pattern.finditer(text)
-    )
+    return any(not _is_placeholder(value) for value in _suspects(text))
 
 
 def no_secrets(model: ProcessModel) -> CheckResult:
@@ -798,12 +921,14 @@ CHECKS: dict[str, Check] = {
     "flow.reachable": reachable,
     "flow.finishes": finishes,
     "flow.final_stays_final": final_stays_final,
+    "rules.enabled": enabled,
     "rules.references_exist": references_exist,
     "rules.conditions_can_match": conditions_can_match,
     "rules.no_conflicts": no_conflicts,
     "rules.survives_fill_order": survives_fill_order,
     "rules.no_loops": no_loops,
     "data.intake_form": intake_form,
+    "data.required_fields": required_fields,
     "data.choice_options": choice_options,
     "data.field_rules_work": field_rules_work,
     "data.card_title": card_title,

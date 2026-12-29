@@ -106,6 +106,25 @@ def _same_label(raw: dict[str, Any]) -> None:
     raw["start_form"][1]["label"] = "ITEM"
 
 
+def _hide_everything(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    phase_fields = [f for p in raw["phases"] for f in p.get("fields", [])]
+    return [
+        {"field": f["id"], "show": False, "when": when}
+        for f in raw["start_form"] + phase_fields
+        for when in (True, False)
+    ]
+
+
+def _nothing_required(raw: dict[str, Any]) -> None:
+    for place in (raw["start_form"], *(p.get("fields", []) for p in raw["phases"])):
+        for item in place:
+            item["required"] = False
+
+
+def _turned_off(raw: dict[str, Any]) -> None:
+    raw["rules"].append(move_rule("4", phase="1") | {"active": False})
+
+
 DEFECTS: dict[str, tuple[Change, dict[str, float], bool]] = {
     # Without the mark, the last phase counts as a work phase too.
     "no final phase": (
@@ -124,8 +143,10 @@ DEFECTS: dict[str, tuple[Change, dict[str, float], bool]] = {
         False,
     ),
     "leaves a final phase": (_pull_from_final, {"flow.final_stays_final": 4.0}, False),
-    "missing field": (_missing_field, {"rules.references_exist": 6.0}, True),
-    "missing phase": (_missing_phase, {"rules.references_exist": 6.0}, True),
+    "move turned off": (_turned_off, {"rules.enabled": 2.0}, False),
+    "nothing required": (_nothing_required, {"data.required_fields": 3.0}, False),
+    "missing field": (_missing_field, {"rules.references_exist": 2.0}, True),
+    "missing phase": (_missing_phase, {"rules.references_exist": 2.0}, True),
     "impossible option": (_wrong_option, {"rules.conditions_can_match": 2.0}, False),
     "conflict": (_overlap, {"rules.no_conflicts": 2.0}, False),
     "stuck card": (_decision_only_trigger, {"rules.survives_fill_order": 2.0}, False),
@@ -134,7 +155,7 @@ DEFECTS: dict[str, tuple[Change, dict[str, float], bool]] = {
         lambda raw: raw.update(
             start_form=[], rules=raw["rules"][2:], title_field="201"
         ),
-        {"data.intake_form": 8.0},
+        {"data.intake_form": 5.0},
         False,
     ),
     "repeated option": (_repeated_option, {"data.choice_options": 2.0}, False),
@@ -259,6 +280,133 @@ def test_a_pipe_without_phases_or_fields_scores_zero(raw: dict[str, Any]) -> Non
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("active", "defect"),
+    [
+        ([], True),
+        ([move_rule("4", phase="1")], False),
+        ([move_rule("4", phase="1") | {"by_agent": True}], False),
+        ([move_rule("4", phase="2")], True),
+        ([move_rule("3", phase="1")], True),
+        ([move_rule("4", phase="1") | {"external": True}], True),
+        ([move_rule("4", phase="1") | {"condition": {"never": True}}], True),
+        ([move_rule("4", phase="1", tests=[("101", "present", "")])], False),
+    ],
+)
+def test_active_rule_can_replace_one_that_is_off(
+    active: list[dict[str, Any]], defect: bool
+) -> None:
+    raw = reference()
+    _turned_off(raw)
+    raw["rules"] += active
+    assert ("rules.enabled" in losses(rate(raw))) is defect
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("other", "lost", "at_risk"),
+    [
+        (move_rule("4", phase="1", tests=[("101", "equals", "urgent")]), 2.0, 0.0),
+        (move_rule("4", phase="1", tests=[("101", "equals", "usual")]), 0.0, 0.0),
+        (move_rule("4", phase="1") | {"condition": {"readable": False}}, 0.0, 2.0),
+    ],
+)
+def test_rule_for_other_cards_does_not_replace_one_that_is_off(
+    other: dict[str, Any], lost: float, at_risk: float
+) -> None:
+    raw = reference()
+    usual = move_rule("4", phase="1", tests=[("101", "equals", "usual")])
+    raw["rules"] += [usual | {"active": False}, other]
+    findings = rate(raw)["quality"]["dimensions"]["automations"]["findings"]
+    found = {c["check"]: (c["points_lost"], c["points_at_risk"]) for c in findings}
+    assert found.get("rules.enabled", (0.0, 0.0)) == (lost, at_risk)
+
+
+@pytest.mark.unit
+def test_thousands_of_rules_that_are_off_end_quickly_in_a_doubt() -> None:
+    raw = reference()
+    for i in range(1500):
+        test = [("101", "equals", f"kind {i}")]
+        rules = [move_rule("4", phase="1", tests=test) for _ in range(2)]
+        raw["rules"] += [rules[0] | {"active": False}, rules[1]]
+    start = time.perf_counter()
+    result = rate(raw)
+    assert time.perf_counter() - start < 20
+    assert result["status"] == "partial"
+    findings = result["quality"]["dimensions"]["automations"]["findings"]
+    at_risk = {c["check"]: c["points_at_risk"] for c in findings}
+    assert (at_risk["rules.enabled"], at_risk["rules.no_conflicts"]) == (4.0, 4.0)
+
+
+@pytest.mark.unit
+def test_unclear_field_rule_makes_the_required_field_a_doubt() -> None:
+    raw = reference()
+    actions = _hide_everything(raw)
+    raw["field_rules"] = [
+        {"name": "x", "condition": {"readable": False}, "actions": actions[::2]}
+    ]
+    findings = rate(raw)["quality"]["dimensions"]["data"]["findings"]
+    found = {c["check"]: (c["points_lost"], c["points_at_risk"]) for c in findings}
+    assert found["data.required_fields"] == (0.0, 3.0)
+    assert found["data.intake_form"] == (0.0, 5.0)
+    for action in actions:
+        action["show"] = True
+    findings = rate(raw)["quality"]["dimensions"]["data"]["findings"]
+    assert {c["check"] for c in findings} == {"data.field_rules_work"}
+
+
+@pytest.mark.unit
+def test_unread_field_rule_can_free_the_rule_that_replaces_one_that_is_off() -> None:
+    raw = _two_phases({"kind": "card_created"})
+    raw["rules"] = [
+        move_rule("2", "card_created") | {"active": False},
+        move_rule("2", "card_created", [("201", "present", "")]),
+        {
+            "name": "copy",
+            "event": {"kind": "card_created"},
+            "action": "update",
+            "writes": [{"field": "201", "value": "%{101}"}],
+        },
+    ]
+    hide = {"name": "hide", "actions": [{"field": "101", "show": False}]}
+    show = {"name": "show", "actions": [{"field": "101", "show": True}]}
+    full = rate(raw | {"field_rules": [hide, show]})["quality"]
+    gap = {"gaps": [{"area": "field_rules", "reason": "x"}]}
+    part = rate(raw | {"field_rules": [hide]} | gap)["quality"]
+    assert part["low"] <= full["low"] <= full["high"] <= part["high"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "change",
+    [{"by_agent": True}, {"external": True}, {"moves_to": []}]
+    + [{"moves_to": ["1"]}, {"moves_to": ["99"]}],
+)
+def test_rule_that_is_off_without_an_effect_on_the_board(
+    change: dict[str, Any],
+) -> None:
+    raw = reference()
+    _turned_off(raw)
+    raw["rules"][-1] |= change
+    assert losses(rate(raw)) == {}
+
+
+@pytest.mark.unit
+def test_required_field_must_be_one_that_people_see_during_the_work() -> None:
+    raw = reference()
+    _nothing_required(raw)
+    raw["phases"][1]["fields"][0]["required"] = True
+    assert "data.required_fields" not in losses(rate(raw))
+    raw["field_rules"] = [{"name": "hide", "actions": _hide_everything(raw)}]
+    assert "data.required_fields" in losses(rate(raw))
+    raw["field_rules"] = []
+    _nothing_required(raw)
+    late = {"id": "9", "label": "Receipt", "type": "short_text", "required": True}
+    _phase(raw, "4")["fields"] = [late]
+    assert "data.required_fields" in losses(rate(raw))
+
+
+@pytest.mark.unit
 def test_two_rules_that_cover_both_orders_are_safe() -> None:
     raw = reference()
     _decision_only_trigger(raw)
@@ -358,7 +506,7 @@ def test_rules_on_different_phases_do_not_conflict() -> None:
     raw = reference()
     raw["rules"] += [
         move_rule("2", phase="3", tests=[("301", "blank", "")]),
-        move_rule("4", phase="1", tests=[("301", "blank", "")]),
+        move_rule("4", phase="2", tests=[("301", "blank", "")]),
     ]
     assert "rules.no_conflicts" not in losses(rate(raw))
     raw["rules"].append(move_rule("1", tests=[("301", "blank", "")]))
@@ -491,6 +639,35 @@ def test_range_contains_the_score_of_the_full_read(change: Change, area: str) ->
         assert full[name]["high"] <= part[name]["high"], (name, losses(full))
 
 
+@pytest.mark.unit
+def test_unread_field_rules_can_hide_the_whole_form() -> None:
+    raw = reference()
+    raw["field_rules"] = [{"name": "hide", "actions": _hide_everything(raw)}]
+    full = rate(raw)
+    assert {"data.intake_form", "data.required_fields"} <= losses(full).keys()
+    raw["field_rules"] = []
+    raw["gaps"] = [{"area": "field_rules", "reason": "x"}]
+    at_risk = {
+        c["check"]: c["points_at_risk"]
+        for d in rate(raw)["quality"]["dimensions"].values()
+        for c in d["findings"]
+    }
+    assert (at_risk["data.intake_form"], at_risk["data.required_fields"]) == (5.0, 3.0)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("area", ["rules", "agents"])
+def test_unread_rule_could_replace_one_that_is_off(area: str) -> None:
+    raw = reference()
+    _turned_off(raw)
+    raw["gaps"] = [{"area": area, "reason": "x"}]
+    found = {
+        c["check"]: (c["points_lost"], c["points_at_risk"])
+        for c in rate(raw)["quality"]["dimensions"]["automations"]["findings"]
+    }
+    assert found["rules.enabled"] == (0.0, 4.0)
+
+
 def _hide_and_show(raw: dict[str, Any]) -> None:
     raw["phases"][1]["fields"][1]["required"] = True
     raw["field_rules"] = [
@@ -521,7 +698,9 @@ def _two_phases(event: dict[str, Any], **item: Any) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "title_field": "101",
-        "start_form": [{"id": "101", "label": "Item", "type": "short_text"}],
+        "start_form": [
+            {"id": "101", "label": "Item", "type": "short_text", "required": True}
+        ],
         "phases": [work, {"id": "2", "name": "Done", "done": True}],
         "rules": [move_rule("2") | {"event": event}],
     }
@@ -641,6 +820,8 @@ def test_credential_in_any_text_is_critical_and_hidden(place: str) -> None:
         ('password="A1!b2@C3"', True),  # pragma: allowlist secret
         ("password=[your-password]", False),
         ("password=--------", False),
+        ("password=11111111", True),  # pragma: allowlist secret
+        ("password=aaaaaaaa", True),  # pragma: allowlist secret
         ("password=(Abcd1234!)", True),  # pragma: allowlist secret
         ("password=<Abcd1234!", True),  # pragma: allowlist secret
         ("password=(your-password)", False),

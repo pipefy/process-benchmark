@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from math import comb, isqrt
@@ -12,6 +12,7 @@ from typing import Any
 from process_benchmark.score import rounded
 
 SIGNIFICANCE = Fraction(1, 20)
+MAX_COST_USD = 1_000_000
 
 
 class RunError(ValueError):
@@ -29,7 +30,29 @@ class Run:
     cost_usd: Fraction | None = None
 
 
-def parse_run(raw: Any, result: Mapping[str, Any] | None) -> Run:
+def _is_result(result: Any) -> bool:
+    """Whether it has the parts of a scorer output that a comparison reads."""
+
+    def has(part: Any, **types: type | tuple[type, ...]) -> bool:
+        return isinstance(part, Mapping) and all(
+            isinstance(part.get(k), t) for k, t in types.items()
+        )
+
+    return (
+        has(result, scorer_version=str, status=str)
+        and has(result.get("rubric"), sha256=str)
+        and has(result.get("scenario"), name=str, sha256=str)
+        and has(result.get("benchmark"), score=(int, float))
+        and not isinstance(result["benchmark"]["score"], bool)
+        and 0 <= result["benchmark"]["score"] <= 100
+    )
+
+
+def parse_run(
+    raw: Any,
+    result: Mapping[str, Any] | None,
+    scenarios: Collection[str] | None = None,
+) -> Run:
     """``raw`` is ``run.json``. ``result`` is the scorer output, or None if nothing came."""
     if not isinstance(raw, Mapping):
         raise RunError("run.json must be an object")
@@ -37,8 +60,12 @@ def parse_run(raw: Any, result: Mapping[str, Any] | None) -> Run:
     delivered = raw.get("delivered")
     if not isinstance(generator, str) or not generator.strip():
         raise RunError("run.json needs a generator")
+    if any("\ud800" <= ch <= "\udfff" for ch in generator):
+        raise RunError("the generator has a character that is not valid text")
     if not isinstance(scenario, str) or not scenario.strip():
         raise RunError("run.json needs a scenario")
+    if scenarios is not None and scenario not in scenarios:
+        raise RunError("run.json names a scenario that does not exist")
     if not isinstance(delivered, bool):
         raise RunError("run.json needs delivered: true or false")
     cost = raw.get("cost_usd")
@@ -46,12 +73,18 @@ def parse_run(raw: Any, result: Mapping[str, Any] | None) -> Run:
         isinstance(cost, bool) or not isinstance(cost, (int, float))
     ):
         raise RunError("cost_usd must be a number")
+    if cost is not None and not 0 <= cost <= MAX_COST_USD:
+        raise RunError(f"cost_usd must be between 0 and {MAX_COST_USD}")
     tenths = 0
     if delivered:
         if result is None:
             raise RunError("a delivered run needs its result.json")
+        if not isinstance(result, Mapping):
+            raise RunError("result.json must be an object")
         if result.get("status") != "complete" or "benchmark" not in result:
             raise RunError("only complete benchmark scores can be compared")
+        if not _is_result(result):
+            raise RunError("result.json is not an output of the scorer")
         if result["scenario"]["name"].partition("@")[0] != scenario:
             raise RunError("run.json and result.json name different scenarios")
         tenths = round(result["benchmark"]["score"] * 10)

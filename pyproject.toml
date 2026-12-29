@@ -5,13 +5,18 @@ description = "Deterministic 0-100 score for Pipefy processes."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+authors = [{ name = "Pipefy" }]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/pipefy/process-benchmark"
+Rubric = "https://github.com/pipefy/process-benchmark/blob/main/RUBRIC.md"
 
 [project.scripts]
 process-benchmark = "process_benchmark.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [dependency-groups]

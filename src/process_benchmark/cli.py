@@ -22,14 +22,31 @@ from process_benchmark.resources import (
 )
 from process_benchmark.runs import RunError, check_same_rules, compare, parse_run
 from process_benchmark.scenario import ScenarioError
-from process_benchmark.score import score
+from process_benchmark.score import UNSAFE, score
 from process_benchmark.snapshot import SnapshotError, load_json, parse_snapshot
 
 COMPLETE, INVALID, PARTIAL = 0, 2, 3
 
 
+class OutputError(ValueError):
+    """The result has no place to go."""
+
+
 def _dump(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    text = json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    # Names from the process must not control the terminal.
+    return UNSAFE.sub(lambda match: f"\\u{ord(match.group()):04x}", text)
+
+
+def _check_output(path: str | None, *inputs: str | None) -> None:
+    """Refuse a bad place before the work, and never write over an input."""
+    if path is None:
+        return
+    target = Path(path)
+    if target.is_dir() or not target.parent.is_dir():
+        raise OutputError("--out must be a file in a folder that exists")
+    if any(i and i != "-" and Path(i).resolve() == target.resolve() for i in inputs):
+        raise OutputError("--out would replace an input file")
 
 
 def _write(text: str, path: str | None) -> None:
@@ -37,7 +54,10 @@ def _write(text: str, path: str | None) -> None:
         sys.stdout.buffer.write(text.encode("utf-8"))
         sys.stdout.buffer.flush()
     else:
-        Path(path).write_bytes(text.encode("utf-8"))
+        try:
+            Path(path).write_bytes(text.encode("utf-8"))
+        except OSError:
+            raise OutputError("the --out file could not be written") from None
 
 
 def _load(path: str) -> Any:
@@ -88,6 +108,7 @@ def report(result: dict[str, Any]) -> str:
 
 
 def _score(args: argparse.Namespace) -> int:
+    _check_output(args.out, args.snapshot, args.bindings)
     snapshot = parse_snapshot(_load(args.snapshot))
     bindings = _load(args.bindings) if args.bindings else None
     if bindings is not None and args.scenario is None:
@@ -101,7 +122,12 @@ def _score(args: argparse.Namespace) -> int:
 
 
 def _capture(args: argparse.Namespace) -> int:
-    raw = capture(cli_query(shlex.split(args.command, posix=False)), args.pipe)
+    _check_output(args.out)
+    try:
+        command = shlex.split(args.command, posix=False)
+    except ValueError:
+        raise CaptureError("--command has a quote that never closes") from None
+    raw = capture(cli_query(command), args.pipe)
     _write(_dump(raw), args.out)
     return PARTIAL if raw["gaps"] else COMPLETE
 
@@ -123,7 +149,7 @@ def _compare(args: argparse.Namespace) -> int:
         raw = _load(str(folder / "run.json"))
         path = folder / "result.json"
         result = _load(str(path)) if path.is_file() else None
-        run = parse_run(raw, result)
+        run = parse_run(raw, result, scenario_names())
         runs.append(run)
         if run.delivered and result is not None:
             results.append(result)
@@ -179,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         ScenarioError,
         CaptureError,
         RunError,
+        OutputError,
         UnknownResource,
     ) as exc:
         sys.stderr.write(f"error: {exc}\n")

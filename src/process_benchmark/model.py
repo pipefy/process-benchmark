@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from process_benchmark.snapshot import Condition, Field, Phase, Rule, Snapshot
@@ -74,6 +75,10 @@ class ProcessModel:
         field = self.field(reference)
         if field is not None:
             return self._refs[field.id]
+        # "101.7" is field 7 of the card that field 101 connects.
+        head, dot, tail = reference.partition(".")
+        if dot and (field := self.field(head)) is not None:
+            return f"{self._refs[field.id]}.{tail}"
         return "missing" if self.is_dangling(reference) else f"attribute:{reference}"
 
     def fields_at(self, place: str) -> tuple[Field, ...]:
@@ -81,6 +86,7 @@ class ProcessModel:
 
 
 TOKEN = re.compile(r"%\{([^{}]+)\}")
+_ID = re.compile(r"[\da-fA-F-]+")
 
 
 def _refs(snapshot: Snapshot) -> dict[str, str]:
@@ -114,12 +120,21 @@ def canonical(model: ProcessModel) -> dict[str, Any]:
             field.description
         ]
 
-    def value_text(text: str | None) -> list[Any] | None:
+    def token_ref(token: str) -> str:
+        # The text of an agent names its parts as "field:101" and "action:<id>".
+        kind, colon, target = token.partition(":")
+        if kind == "action" and _ID.fullmatch(target):
+            return "action"
+        return field_ref(target if kind == "field" and colon else token)
+
+    def value_text(
+        text: str | None, ref: Callable[[str], str] = field_ref
+    ) -> list[Any] | None:
         if text is None:
             return None
         # Odd parts are the tokens. A list keeps them apart from equal plain text.
         parts = TOKEN.split(text)
-        return [field_ref(x) if i % 2 else x for i, x in enumerate(parts)]
+        return [ref(x) if i % 2 else x for i, x in enumerate(parts)]
 
     def condition(value: Condition) -> list[Any]:
         groups = [
@@ -141,7 +156,7 @@ def canonical(model: ProcessModel) -> dict[str, Any]:
                 ["external" if value.external else phase_ref(p) for p in value.moves_to]
             ),
             in_order([[field_ref(w.field), value_text(w.value)] for w in value.writes]),
-            value_text(value.text),
+            value_text(value.text, token_ref),
         ]
 
     return {
