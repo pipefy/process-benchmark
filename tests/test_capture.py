@@ -217,7 +217,9 @@ def test_agent_behavior_becomes_a_rule() -> None:
         "condition": None,
         "action_params": {"aiBehaviorParams": params},
     }
-    api.agents = [{"name": "Helper", "instruction": "Help", "behaviors": [behavior]}]
+    api.agents = [
+        {"uuid": "u", "name": "Helper", "instruction": "Help", "behaviors": [behavior]}
+    ]
     found = parse_snapshot(capture(api, "10")).rules[-1]
     assert (found.by_agent, found.moves_to, found.active) == (True, ("2",), True)
 

@@ -358,7 +358,7 @@ def test_rules_on_different_phases_do_not_conflict() -> None:
     raw = reference()
     raw["rules"] += [
         move_rule("2", phase="3", tests=[("301", "blank", "")]),
-        move_rule("4", phase="1", tests=[("301", "blank", "")]),
+        move_rule("4", phase="2", tests=[("301", "blank", "")]),
     ]
     assert "rules.no_conflicts" not in losses(rate(raw))
     raw["rules"].append(move_rule("1", tests=[("301", "blank", "")]))
@@ -641,6 +641,8 @@ def test_credential_in_any_text_is_critical_and_hidden(place: str) -> None:
         ('password="A1!b2@C3"', True),  # pragma: allowlist secret
         ("password=[your-password]", False),
         ("password=--------", False),
+        ("password=11111111", True),  # pragma: allowlist secret
+        ("password=aaaaaaaa", True),  # pragma: allowlist secret
         ("password=(Abcd1234!)", True),  # pragma: allowlist secret
         ("password=<Abcd1234!", True),  # pragma: allowlist secret
         ("password=(your-password)", False),

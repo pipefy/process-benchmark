@@ -549,3 +549,21 @@ def test_rule_that_clears_a_required_field_does_not_run_forever(revealed: bool) 
     clear |= {"moves_to": [], "writes": [{"field": "203", "value": ""}]}
     raw["rules"].append(clear | {"action": "update_card_field"})
     assert verdicts(rate(raw, PURCHASE))["approved"] in {"fail", "unknown"}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("revealed", [True, False])
+def test_person_fills_again_what_another_answer_cleared(revealed: bool) -> None:
+    raw = reference()
+    for key, label in (("203", "Budget code"), ("204", "Project")):
+        item = {"id": key, "label": label, "type": "short_text", "required": True}
+        raw["phases"][1]["fields"].append(item)
+        rule(raw, "Approved")["event"]["fields"].append(key)
+    if revealed:
+        raw["field_rules"] = [
+            _shown(key, ("201", "equals", "Approved")) for key in ("203", "204")
+        ]
+    clear = move_rule("1", "field_updated", fields=["204"])
+    clear |= {"moves_to": [], "writes": [{"field": "203", "value": ""}]}
+    raw["rules"].append(clear | {"action": "update_card_field"})
+    assert "approved" not in verdicts(rate(raw, PURCHASE))

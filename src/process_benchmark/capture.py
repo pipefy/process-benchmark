@@ -17,7 +17,7 @@ TIMEOUT_SECONDS = 120
 MAX_PAGES = 100
 _SAME_CARD = {None, "", "%{id}"}
 
-_FIELDS = "id internal_id uuid label type required options description"
+_FIELDS = "id internal_id uuid label type required options description help"
 _CONDITION = (
     "condition { expressions_structure "
     "expressions { structure_id field_address operation value } }"
@@ -58,7 +58,7 @@ class CaptureError(RuntimeError):
 
 def cli_query(command: Sequence[str]) -> Query:
     """Run queries with the Pipefy CLI, which owns the credentials."""
-    program = shutil.which(command[0])
+    program = shutil.which(command[0]) if command else None
     if program is None:
         raise CaptureError("the pipefy command was not found; install the CLI first")
 
@@ -102,7 +102,9 @@ def _field(raw: dict[str, Any]) -> dict[str, Any]:
         "type": _text(raw.get("type")),
         "required": bool(raw.get("required")),
         "options": [_text(o) for o in raw.get("options") or []],
-        "description": _text(raw.get("description")),
+        "description": "\n".join(
+            _text(raw[k]) for k in ("description", "help") if raw.get(k)
+        ),
         "aliases": [a for a in aliases if a],
     }
 
@@ -247,7 +249,15 @@ def _pages(
         page = query(document, variables | {"after": after}).get(key)
         if not isinstance(page, dict):
             raise CaptureError(f"the API returned no {key}")
-        items += page.get("nodes") or [e["node"] for e in page.get("edges") or []]
+        found = page.get("nodes") or [
+            e.get("node") if isinstance(e, dict) else None
+            for e in page.get("edges") or []
+        ]
+        if any(
+            not isinstance(i, dict) or not (i.get("id") or i.get("uuid")) for i in found
+        ):
+            raise CaptureError(f"the API returned an empty item in {key}")
+        items += found
         info = page.get("pageInfo") or {}
         after = info.get("endCursor")
         if not info.get("hasNextPage"):

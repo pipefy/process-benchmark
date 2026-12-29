@@ -14,8 +14,11 @@ from process_benchmark.quality import CHECKS, CheckResult, Finding, has_secret
 from process_benchmark.scenario import TestResult, Verdict, bind, run_tests
 from process_benchmark.snapshot import Snapshot
 
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+")
+# The bounds keep the search linear in a long text.
+_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
+# Characters that can move the cursor or reverse the text.
+UNSAFE = re.compile(r"[\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+_CONTROL = re.compile(rf"(?:[\x00-\x1f]|{UNSAFE.pattern})+")
 MAX_TEXT = 200
 
 
@@ -172,6 +175,12 @@ def score(
     bindings: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     model = ProcessModel(snapshot)
+    # First, because the hash needs bindings that are valid text.
+    bound = (
+        None
+        if scenario is None
+        else bind(scenario, model, {} if bindings is None else bindings)
+    )
     quality, quality_report = score_quality(model, rubric)
     output: dict[str, Any] = {
         "scorer_version": __version__,
@@ -186,8 +195,7 @@ def score(
         ],
     }
     headline = quality
-    if scenario is not None:
-        bound = bind(scenario, model, {} if bindings is None else bindings)
+    if scenario is not None and bound is not None:
         results = run_tests(scenario, model, bound)
         empty = not is_a_process(snapshot) and not snapshot.gaps
         if empty:
