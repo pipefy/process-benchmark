@@ -330,8 +330,12 @@ def test_thousands_of_rules_that_are_off_end_quickly_in_a_doubt() -> None:
         rules = [move_rule("4", phase="1", tests=test) for _ in range(2)]
         raw["rules"] += [rules[0] | {"active": False}, rules[1]]
     start = time.perf_counter()
-    assert rate(raw)["status"] == "partial"
+    result = rate(raw)
     assert time.perf_counter() - start < 20
+    assert result["status"] == "partial"
+    findings = result["quality"]["dimensions"]["automations"]["findings"]
+    at_risk = {c["check"]: c["points_at_risk"] for c in findings}
+    assert (at_risk["rules.enabled"], at_risk["rules.no_conflicts"]) == (4.0, 4.0)
 
 
 @pytest.mark.unit
@@ -345,6 +349,10 @@ def test_unclear_field_rule_makes_the_required_field_a_doubt() -> None:
     found = {c["check"]: (c["points_lost"], c["points_at_risk"]) for c in findings}
     assert found["data.required_fields"] == (0.0, 3.0)
     assert found["data.intake_form"] == (0.0, 5.0)
+    for action in actions:
+        action["show"] = True
+    findings = rate(raw)["quality"]["dimensions"]["data"]["findings"]
+    assert {c["check"] for c in findings} == {"data.field_rules_work"}
 
 
 @pytest.mark.unit

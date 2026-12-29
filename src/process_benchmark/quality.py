@@ -56,6 +56,8 @@ class CheckResult:
     inspected: int = 0
     critical: bool = False
     critical_unknown: bool = False
+    # The check gave up, so it can have any number of defects.
+    unresolved: bool = False
 
 
 Check = Callable[[ProcessModel], CheckResult]
@@ -397,6 +399,7 @@ def enabled(model: ProcessModel) -> CheckResult:
     ]
     pairs = sum(len(made.get(way, ())) for each in ways for way in each)
     if pairs > MAX_PAIRS:
+        result.unresolved = True
         result.unknowns.append(
             Finding("automations", "there are too many of them to compare", "")
         )
@@ -453,6 +456,7 @@ def no_conflicts(model: ProcessModel) -> CheckResult:
     )
     pairs = list(islice(rivals, MAX_PAIRS + 1)) if len(moves) <= MAX_MOVES else []
     if len(moves) > MAX_MOVES or len(pairs) > MAX_PAIRS:
+        result.unresolved = True
         result.unknowns.append(
             Finding("automations", "there are too many of them to compare", "")
         )
@@ -609,7 +613,9 @@ def _none_shown(fields: Iterable[Field], model: ProcessModel) -> bool | None:
     shown = [f for f in fields if not is_always_hidden(f, model)]
     if not shown:
         return True
-    return None if all(f.id in unclear for f in shown) else False
+    values = dict.fromkeys(model.fields, UNKNOWN)
+    doubtful = [f.id in unclear and not is_visible(f, model, values) for f in shown]
+    return None if all(doubtful) else False
 
 
 def intake_form(model: ProcessModel) -> CheckResult:
@@ -834,7 +840,10 @@ _MASKED = re.compile(r"\*{3,}|•{3,}|\.{3,}|…")
 _FILLER = re.compile(r"x{4,}", re.IGNORECASE)
 # "8-character" and "8-16-characters" tell how long the value must be.
 _UNIT = r"char(?:acter)?s?|caracter(?:es)?|d[ií]gitos?|digits?|letters?|letras?"
-_LENGTH = re.compile(rf"\d+(?:-\d+)?-(?:{_UNIT})(?:-long)?[.,;:)]*\Z", re.IGNORECASE)
+_LENGTH = re.compile(
+    rf"\d+(?:[-\u2010-\u2014]\d+)?[-\u2010-\u2014](?:{_UNIT})(?:-long)?[.,;:)]*\Z",
+    re.IGNORECASE,
+)
 _LABEL = r"\b(?i:password|passwd|senha|secret|token|api[ _-]?key|chave de api)\b"
 _VALUE = r"[^\s\"']"
 # These two look at the whole value first and at its content later, because a pattern

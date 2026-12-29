@@ -219,7 +219,8 @@ def test_different_reads_of_a_written_value_have_different_hashes() -> None:
 @pytest.mark.parametrize(
     "text",
     ["Password: 8-character minimum", "Senha: 8-caracteres", "Senha = obrigatória"]
-    + ["Password: 8-16-character minimum", "Password: 12-character-long."],
+    + ["Password: 8-16-character minimum", "Password: 12-character-long."]
+    + ["Password: 8\u201316-characters"],
 )
 def test_instruction_about_a_password_is_not_a_credential(text: str) -> None:
     assert not has_secret(text)

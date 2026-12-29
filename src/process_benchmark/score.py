@@ -138,7 +138,11 @@ def score_quality(
             unread = _apply_gaps(spec["id"], result, areas)
             points, limit = Fraction(spec["points"]), spec["defects_for_full_loss"]
             sure = min(len(result.defects), limit)
-            worst = limit if unread else min(sure + len(result.unknowns), limit)
+            worst = (
+                limit
+                if unread or result.unresolved
+                else min(sure + len(result.unknowns), limit)
+            )
             lost_high += points * sure / limit
             lost_low += points * worst / limit
             cap_high |= result.critical
