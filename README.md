@@ -92,7 +92,7 @@ Anything that builds a process can take part: an agent with any model, a product
 | `start_form` | List of fields |
 | `phases` | In board order: `id`, `name`, `done`, `description`, `sla_seconds`, `moves_to` (phase ids that a person can move the card to), `fields` |
 | field | `id`, `label`, `type`, `required`, `options`, `description`, `aliases` (other ids of the same field) |
-| `rules` | Automations and agent behaviors: `name`, `event` (`kind`, `fields`, `phase`), `action`, `condition`, `active`, `moves_to`, `writes` (`field`, `value`; no `value` when it is not known), `external` (acts on another card or pipe), `by_agent`, `text` |
+| `rules` | Automations and agent behaviors: `name`, `event` (`kind`, `fields`, `phase`), `action`, `condition`, `active` (on when the key is absent), `moves_to`, `writes` (`field`, `value`; no `value` when it is not known), `external` (acts on another card or pipe), `by_agent`, `text` |
 | `field_rules` | Conditions that show or hide fields, in the order that they apply: `name`, `condition`, `actions` (`field`, `show`, `when`) |
 | `event.kind` | `card_created`, `card_moved` (enters `phase`), `card_left_phase` (leaves `phase`) and `field_updated` (any of `fields`). The scorer accepts any other kind, but it does not know which phase the card is in, so check the spelling |
 | condition | `any_of`: a list of groups. A group is a list of tests (`field`, `operation`, `value`) that must all hold. No groups means always. `never: true` means that it matches no card, and `readable: false` that it could not be read |

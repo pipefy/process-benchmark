@@ -218,7 +218,8 @@ def test_different_reads_of_a_written_value_have_different_hashes() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "text",
-    ["Password: 8-character minimum", "Senha: 8-caracteres", "Senha = obrigatória"],
+    ["Password: 8-character minimum", "Senha: 8-caracteres", "Senha = obrigatória"]
+    + ["Password: 8-16-character minimum", "Password: 12-character-long."],
 )
 def test_instruction_about_a_password_is_not_a_credential(text: str) -> None:
     assert not has_secret(text)
@@ -279,3 +280,8 @@ def test_limits_of_a_run(cost: int, points: float, code: int, tmp_path: Path) ->
     result["benchmark"]["score"] = points
     _save(tmp_path / "result.json", result)
     assert main(["compare", str(tmp_path)]) == code
+
+
+@pytest.mark.unit
+def test_credential_that_starts_like_a_length_is_found() -> None:
+    assert has_secret("password=" + "8-characterSecret123")

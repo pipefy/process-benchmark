@@ -69,6 +69,8 @@ def is_a_process(snapshot: Snapshot) -> bool:
 _REACH = {"flow.reachable": True, "flow.finishes": True, "ownership.handoffs": True}
 # An unread rule can fill the field that a rule waits for.
 _FILLS = {"rules.conditions_can_match": True, "rules.survives_fill_order": True}
+# An unread rule can make the move of a rule that is off.
+_REPLACES = {"rules.enabled": True}
 _ADDS = dict.fromkeys(
     (
         "flow.final_stays_final",
@@ -82,12 +84,19 @@ _ADDS = dict.fromkeys(
 _GAP_EFFECTS: dict[str, dict[str, bool]] = {
     "rules": _REACH
     | _FILLS
+    | _REPLACES
     | _ADDS
     | {"rules.no_conflicts": False, "clarity.rule_names": False},
-    "agents": _REACH | _FILLS | _ADDS,
+    "agents": _REACH | _FILLS | _REPLACES | _ADDS,
     "field_rules": _REACH
     | {
         "data.field_rules_work": False,
+        # A hidden field counts as empty, so a rule that reads it may never match.
+        "flow.final_stays_final": True,
+        "rules.conditions_can_match": True,
+        "rules.enabled": True,
+        "data.intake_form": True,
+        "data.required_fields": True,
         "rules.survives_fill_order": True,
         "rules.no_loops": False,
         "safety.no_secrets": False,

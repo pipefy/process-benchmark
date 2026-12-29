@@ -24,7 +24,14 @@ from process_benchmark.conditions import (
     needs_content,
 )
 from process_benchmark.model import START, TOKEN, ProcessModel
-from process_benchmark.snapshot import CHOICE_TYPES, Condition, Event, Phase, Rule
+from process_benchmark.snapshot import (
+    CHOICE_TYPES,
+    Condition,
+    Event,
+    Field,
+    Phase,
+    Rule,
+)
 from process_benchmark.text import contains_phrase, fold, words
 from process_benchmark.visibility import is_always_hidden, is_visible, when_visible
 
@@ -367,6 +374,56 @@ def conditions_can_match(model: ProcessModel) -> CheckResult:
     return result
 
 
+def enabled(model: ProcessModel) -> CheckResult:
+    """A move that is off and that no active rule makes. Agents are optional.
+
+    An active rule replaces it when some card satisfies both conditions.
+    """
+    moves = [
+        r
+        for r in model.snapshot.rules
+        if not (r.by_agent or r.external) and set(r.moves_to) & set(model.phases)
+    ]
+    result = CheckResult(inspected=len(moves))
+    off = [r for r in moves if not r.active]
+    made: dict[tuple[str, str], list[Rule]] = {}
+    for rule, target in _internal_moves(model) if off else []:
+        if not _never_matches(rule, model):
+            for source in source_phases(rule, model)[0]:
+                made.setdefault((source, target), []).append(rule)
+    ways = [
+        [(s, t) for s in source_phases(r, model)[0] for t in r.moves_to if s != t]
+        for r in off
+    ]
+    pairs = sum(len(made.get(way, ())) for each in ways for way in each)
+    if pairs > MAX_PAIRS:
+        result.unknowns.append(
+            Finding("automations", "there are too many of them to compare", "")
+        )
+        return result
+    limit = max(MIN_COMBINATIONS, MAX_COMBINATIONS // max(1, pairs))
+    for rule, each in zip(off, ways, strict=True):
+        found = [
+            {
+                can_overlap((rule.condition, other.condition), model, limit)
+                for other in made.get(way, ())
+            }
+            for way in each
+        ]
+        open_ways = [overlaps for overlaps in found if True not in overlaps]
+        if not open_ways:
+            continue
+        doubt = all(None in overlaps for overlaps in open_ways)
+        (result.unknowns if doubt else result.defects).append(
+            Finding(
+                _rule(rule),
+                "it should move the card and it is turned off",
+                "Turn it on, or delete it if the process does not need it.",
+            )
+        )
+    return result
+
+
 def _arrival(event: Event, model: ProcessModel) -> Event:
     """A new card also enters the first phase, so both events come together."""
     if event.kind == "card_created" and model.entry:
@@ -540,15 +597,48 @@ def no_loops(model: ProcessModel) -> CheckResult:
     return result
 
 
+def _none_shown(fields: Iterable[Field], model: ProcessModel) -> bool | None:
+    """Whether people see none of the fields. None if a field rule is not clear."""
+    unclear = {
+        item.id
+        for rule in model.snapshot.field_rules
+        if _unreadable(rule.condition, model)
+        for item in (model.field(a.field) for a in rule.actions)
+        if item is not None
+    }
+    shown = [f for f in fields if not is_always_hidden(f, model)]
+    if not shown:
+        return True
+    return None if all(f.id in unclear for f in shown) else False
+
+
 def intake_form(model: ProcessModel) -> CheckResult:
     form = model.snapshot.start_form
     result = CheckResult(inspected=len(form))
-    if all(is_always_hidden(f, model) for f in form):
-        result.defects.append(
+    empty = _none_shown(form, model)
+    if empty is not False:
+        (result.defects if empty else result.unknowns).append(
             Finding(
                 "start form",
                 "it asks for nothing",
                 "Ask for the data that the first decision needs.",
+            )
+        )
+    return result
+
+
+def required_fields(model: ProcessModel) -> CheckResult:
+    """The form or a work phase requires some field that a person can see."""
+    fields = [*model.snapshot.start_form]
+    fields += [f for p in model.work_phases for f in p.fields]
+    result = CheckResult(inspected=len(fields))
+    missing = _none_shown((f for f in fields if f.required), model)
+    if missing is not False:
+        (result.defects if missing else result.unknowns).append(
+            Finding(
+                "pipe",
+                "no field is required, so an empty card can go to the end",
+                "Require the data that the process cannot work without.",
             )
         )
     return result
@@ -742,8 +832,9 @@ _TEMPLATE = re.compile(
 )
 _MASKED = re.compile(r"\*{3,}|•{3,}|\.{3,}|…")
 _FILLER = re.compile(r"x{4,}", re.IGNORECASE)
-# "8-character" tells how long the value must be.
-_LENGTH = re.compile(r"\d+-(?:char|caract|d[ií]git|letter|letra)", re.IGNORECASE)
+# "8-character" and "8-16-characters" tell how long the value must be.
+_UNIT = r"char(?:acter)?s?|caracter(?:es)?|d[ií]gitos?|digits?|letters?|letras?"
+_LENGTH = re.compile(rf"\d+(?:-\d+)?-(?:{_UNIT})(?:-long)?[.,;:)]*\Z", re.IGNORECASE)
 _LABEL = r"\b(?i:password|passwd|senha|secret|token|api[ _-]?key|chave de api)\b"
 _VALUE = r"[^\s\"']"
 # These two look at the whole value first and at its content later, because a pattern
@@ -821,12 +912,14 @@ CHECKS: dict[str, Check] = {
     "flow.reachable": reachable,
     "flow.finishes": finishes,
     "flow.final_stays_final": final_stays_final,
+    "rules.enabled": enabled,
     "rules.references_exist": references_exist,
     "rules.conditions_can_match": conditions_can_match,
     "rules.no_conflicts": no_conflicts,
     "rules.survives_fill_order": survives_fill_order,
     "rules.no_loops": no_loops,
     "data.intake_form": intake_form,
+    "data.required_fields": required_fields,
     "data.choice_options": choice_options,
     "data.field_rules_work": field_rules_work,
     "data.card_title": card_title,
